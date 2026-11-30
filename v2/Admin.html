@@ -275,7 +275,7 @@
           <option value="approved">معتمدة</option>
           <option value="rejected">مرفوضة</option>
         </select>
-        <button class="btn ghost" id="exportBtn" type="button"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M7 10l5 5 5-5M12 15V3"/></svg>تصدير CSV</button>
+        <button class="btn ghost" id="exportBtn" type="button"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M7 10l5 5 5-5M12 15V3"/></svg>تصدير Excel</button>
       </div>
       <div class="stats" id="stats"></div>
       <div class="card table-card" id="invTableWrap"></div>
@@ -335,13 +335,13 @@
             • النظام يشتغل الحين <b>محلياً</b>: صفحة الموظفين (Index.html) ولوحة الإدارة مربوطتين ببعض عن طريق قاعدة بيانات المتصفح.<br>
             • أي فاتورة يرفعها الموظف تظهر هنا فوراً — بشرط تكون الصفحتين على <b>نفس الجهاز ونفس المتصفح</b>.<br>
             • عشان الموظفين يرفعون من جوالاتهم، انشر الملفات على Google Apps Script مع Code.gs (نفس الملفات بدون أي تعديل).<br>
-            • مسح بيانات المتصفح يمسح الفواتير — صدّرها CSV بشكل دوري.
+            • مسح بيانات المتصفح يمسح الفواتير — صدّرها Excel بشكل دوري.
           </p>
           <p class="note" id="gasNote">
             • كل شيء محفوظ في مجلد <b>«نظام الفواتير»</b> في Google Drive حقك.<br>
             • سجل كل شهر في ملف مستقل داخل <span class="mono">data/</span>، والمرفقات في <span class="mono">files/</span>.<br>
             • حذف الفاتورة ينقل المرفق لسلة المهملات في Drive، وتقدر تسترجعه خلال 30 يوم.<br>
-            • التصدير لـ CSV يفتح مباشرة في Excel ويحافظ على أصفار البداية.
+            • التصدير لـ Excel منسّق وجاهز للطباعة، ويحافظ على أصفار البداية.
           </p>
         </div>
       </div>
@@ -1192,8 +1192,8 @@
         $('gasNote').textContent = '';
         ['• كل شيء محفوظ في قاعدة بيانات Supabase أونلاين — يشتغل من أي جهاز ومتصفح.',
          '• المرفقات محفوظة في Supabase Storage بشكل خاص، وما يقدر يفتحها إلا المسؤول.',
-         '• حذف الفاتورة يحذف المرفق نهائياً — صدّر CSV بشكل دوري كنسخة احتياطية.',
-         '• التصدير لـ CSV يفتح مباشرة في Excel ويحافظ على أصفار البداية.'
+         '• حذف الفاتورة يحذف المرفق نهائياً — صدّر Excel بشكل دوري كنسخة احتياطية.',
+         '• التصدير لـ Excel منسّق وجاهز للطباعة، ويحافظ على أصفار البداية.'
         ].forEach((t, i) => { if (i) $('gasNote').append(h('br')); $('gasNote').append(t); });
       }
       $('topSub').textContent = res.local ? '⚠️ وضع تجريبي: البيانات على هذا الجهاز فقط — اربط Supabase أو Apps Script في config.js' : 'مراجعة واعتماد فواتير الموظفين';
@@ -1379,10 +1379,331 @@
     setTimeout(() => drawer.querySelector('.mini').focus(), 30);
   }
 
-  /* ── تصدير CSV (يفتح في Excel مع الحفاظ على أصفار البداية والعربي) ── */
-  $('exportBtn').addEventListener('click', () => {
+  /* ── تصدير Excel منسّق (ملفين: ملخص + تفاصيل) ── */
+  const EXCELJS_URL = 'https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js';
+  let excelP = null;
+  const loadExcel = () => excelP || (excelP = new Promise((res, rej) => {
+    if (window.ExcelJS) { res(window.ExcelJS); return; }
+    const s = document.createElement('script');
+    s.src = EXCELJS_URL;
+    s.onload = () => (window.ExcelJS ? res(window.ExcelJS) : rej(new Error('ExcelJS')));
+    s.onerror = () => { excelP = null; rej(new Error('ExcelJS')); };
+    document.head.append(s);
+  }));
+
+  // أجزاء التاريخ بتوقيت الرياض ← تاريخ Excel يظهر نفس الوقت المحلي بالضبط
+  const riyadhParts = (iso) => {
+    const o = {};
+    new Intl.DateTimeFormat('en-US', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+      .formatToParts(new Date(iso)).forEach((p) => { o[p.type] = Number(p.value); });
+    return o;
+  };
+  const excelDate = (iso) => { const p = riyadhParts(iso); return new Date(Date.UTC(p.year, p.month - 1, p.day, p.hour % 24, p.minute)); };
+
+  function buildInvoiceWorkbook(ExcelJS, list, meta) {
+    const C = {
+      brand: 'FF0F5C4A', brandSoft: 'FFE6F2EE', ink: 'FF14201C', muted: 'FF5F6B66', line: 'FFE3E0D6',
+      zebra: 'FFF9F8F4', white: 'FFFFFFFF',
+      status: {
+        new:      { fill: 'FFFDF3DC', font: 'FF8A5A00' },
+        approved: { fill: 'FFE6F2EE', font: 'FF0F5C4A' },
+        rejected: { fill: 'FFFDECEA', font: 'FFB42318' }
+      }
+    };
+    const FONT = 'Arial';
+    const fill = (argb) => ({ type: 'pattern', pattern: 'solid', fgColor: { argb } });
+    const thin = (argb) => ({ style: 'thin', color: { argb } });
+    const allBorders = (argb) => ({ top: thin(argb), bottom: thin(argb), left: thin(argb), right: thin(argb) });
+    const MONEY = '#,##0.00;[Red]-#,##0.00;"—"';
+
+    const wb = new ExcelJS.Workbook();
+    wb.creator = 'نظام الفواتير';
+    wb.created = new Date();
+    wb.title = 'سجل الفواتير — ' + meta.monthLabel;
+
+    const sheetSetup = (titleRows) => ({
+      views: [{ rightToLeft: true, state: 'frozen', ySplit: titleRows, showGridLines: false, zoomScale: 100 }],
+      pageSetup: {
+        paperSize: 9, orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0, horizontalCentered: true,
+        margins: { left: 0.4, right: 0.4, top: 0.6, bottom: 0.6, header: 0.3, footer: 0.3 }
+      },
+      headerFooter: {
+        oddHeader: '&R&8&K5F6B66' + 'سجل فواتير الموظفين — ' + meta.monthLabel,
+        oddFooter: '&L&8&K5F6B66' + 'تاريخ التصدير: ' + meta.exportedAt + '&R&8&K5F6B66صفحة &P من &N'
+      }
+    });
+
+    // عنوان + سطر معلومات بعرض الجدول
+    const titleBlock = (ws, lastCol, title, subtitle) => {
+      const L = ws.getColumn(lastCol).letter;
+      ws.mergeCells('A1:' + L + '1');
+      const t = ws.getCell('A1');
+      t.value = title;
+      t.font = { name: FONT, size: 18, bold: true, color: { argb: C.white } };
+      t.fill = fill(C.brand);
+      t.alignment = { horizontal: 'right', vertical: 'middle', indent: 1, readingOrder: 'rtl' };
+      ws.getRow(1).height = 38;
+      ws.mergeCells('A2:' + L + '2');
+      const s = ws.getCell('A2');
+      s.value = subtitle;
+      s.font = { name: FONT, size: 10, color: { argb: C.brand } };
+      s.fill = fill(C.brandSoft);
+      s.alignment = { horizontal: 'right', vertical: 'middle', indent: 1, readingOrder: 'rtl' };
+      ws.getRow(2).height = 24;
+      ws.getRow(3).height = 8;
+    };
+
+    const headerRow = (ws, rowNo, labels) => {
+      const row = ws.getRow(rowNo);
+      labels.forEach((label, i) => {
+        const c = row.getCell(i + 1);
+        c.value = label;
+        c.font = { name: FONT, size: 10.5, bold: true, color: { argb: C.white } };
+        c.fill = fill(C.brand);
+        c.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true, readingOrder: 'rtl' };
+        c.border = { top: thin(C.brand), bottom: thin(C.brand), left: thin('FF2E7A66'), right: thin('FF2E7A66') };
+      });
+      row.height = 30;
+    };
+
+    const styleBody = (c, align, zebra, extra) => {
+      c.font = Object.assign({ name: FONT, size: 10, color: { argb: C.ink } }, extra && extra.font);
+      c.alignment = Object.assign({ horizontal: align, vertical: 'middle', readingOrder: 'rtl', indent: align === 'center' ? 0 : 1 }, extra && extra.alignment);
+      c.border = { bottom: thin(C.line), left: thin(C.line), right: thin(C.line) };
+      if (zebra) c.fill = fill(C.zebra);
+    };
+
+    const statusOf = (s) => STATUS_LABEL[s] || s;
+    const modeOf = (r) => r.mode === 'file' ? (r.file && r.file.type === 'application/pdf' ? 'ملف PDF' : 'صورة') : 'نص';
+    const hasLinks = list.some((r) => r.file && /^https?:\/\//.test(r.file.url || ''));
+
+    /* ════════ ورقة التفاصيل ════════ */
+    const cols = [
+      { key: 'n',      label: 'م',               width: 6,  align: 'center' },
+      { key: 'ref',    label: 'رقم المرجع',      width: 19, align: 'center' },
+      { key: 'date',   label: 'التاريخ',         width: 13, align: 'center' },
+      { key: 'time',   label: 'الوقت',           width: 11, align: 'center' },
+      { key: 'job',    label: 'الرقم الوظيفي',   width: 12, align: 'center' },
+      { key: 'name',   label: 'اسم الموظف',      width: 26, align: 'right' },
+      { key: 'dept',   label: 'القسم',           width: 18, align: 'right' },
+      { key: 'inv',    label: 'رقم الفاتورة',    width: 17, align: 'center' },
+      { key: 'amount', label: 'المبلغ',          width: 16, align: 'left' },
+      { key: 'mode',   label: 'طريقة الإرسال',   width: 13, align: 'center' },
+      { key: 'status', label: 'الحالة',          width: 14, align: 'center' },
+      { key: 'text',   label: 'نص الفاتورة / ملاحظات الموظف', width: 44, align: 'right' },
+      { key: 'note',   label: 'ملاحظة الإدارة',  width: 32, align: 'right' }
+    ];
+    if (hasLinks) cols.push({ key: 'link', label: 'المرفق', width: 13, align: 'center' });
+    const idx = {}; cols.forEach((c, i) => { idx[c.key] = i + 1; });
+    const HEAD = 4, FIRST = HEAD + 1, LAST = HEAD + list.length;
+
+    const sm = wb.addWorksheet('الملخص', sheetSetup(5));     // أول ورقة في الملف
+    const ws = wb.addWorksheet('الفواتير', sheetSetup(HEAD));
+    cols.forEach((c, i) => { ws.getColumn(i + 1).width = c.width; });
+    titleBlock(ws, cols.length, 'سجل فواتير الموظفين — ' + meta.monthLabel,
+      'عدد الفواتير: ' + list.length + '     |     تاريخ التصدير: ' + meta.exportedAt + (meta.filter ? '     |     ' + meta.filter : ''));
+    headerRow(ws, HEAD, cols.map((c) => c.label));
+
+    list.forEach((r, i) => {
+      const row = ws.getRow(FIRST + i);
+      const z = i % 2 === 1;
+      const d = excelDate(r.createdAt);
+      const set = (key, value, extra) => { const c = row.getCell(idx[key]); c.value = value; styleBody(c, cols[idx[key] - 1].align, z, extra); return c; };
+      set('n', i + 1, { font: { color: { argb: C.muted } } });
+      set('ref', r.id, { font: { name: 'Consolas', size: 10 } });
+      set('date', d).numFmt = 'yyyy/mm/dd';
+      set('time', d).numFmt = '[$-ar-SA]hh:mm AM/PM';   // ص / م
+      set('job', String(r.jobNo || '')).numFmt = '@';                 // نص ← تبقى أصفار البداية
+      set('name', r.name || '', { font: { bold: true } });
+      set('dept', r.dept || '');
+      set('inv', r.invoiceNo ? String(r.invoiceNo) : '—', r.invoiceNo ? null : { font: { color: { argb: C.muted } } }).numFmt = '@';
+      set('amount', typeof r.amount === 'number' ? r.amount : null).numFmt = MONEY;
+      set('mode', modeOf(r));
+      const st = C.status[r.status] || { fill: C.zebra, font: C.ink };
+      const sc = set('status', statusOf(r.status), { font: { bold: true, color: { argb: st.font } } });
+      sc.fill = fill(st.fill);
+      set('text', r.text || '', { alignment: { wrapText: true } });
+      set('note', r.adminNote || '', { alignment: { wrapText: true } });
+      if (hasLinks) {
+        const url = r.file && /^https?:\/\//.test(r.file.url || '') ? r.file.url : '';
+        set('link', url ? { text: 'فتح الملف', hyperlink: url } : '—', url ? { font: { color: { argb: 'FF1A5FB4' }, underline: true } } : { font: { color: { argb: C.muted } } });
+      }
+      const longest = Math.max((r.text || '').length / 42, (r.adminNote || '').length / 30, ((r.text || '').match(/\n/g) || []).length + 1);
+      row.height = Math.min(120, Math.max(22, Math.ceil(longest) * 15 + 7));
+    });
+
+    // صف الإجمالي
+    const totalRow = ws.getRow(LAST + 1);
+    const amtL = ws.getColumn(idx.amount).letter;
+    const total = list.reduce((s, r) => s + (typeof r.amount === 'number' ? r.amount : 0), 0);
+    ws.mergeCells(LAST + 1, 1, LAST + 1, idx.amount - 1);
+    const tl = totalRow.getCell(1);
+    tl.value = 'الإجمالي (' + list.length + ' فاتورة)';
+    for (let c = 1; c <= cols.length; c++) {
+      const cell = totalRow.getCell(c);
+      cell.fill = fill(C.brandSoft);
+      cell.font = { name: FONT, size: 11, bold: true, color: { argb: C.brand } };
+      cell.border = { top: { style: 'medium', color: { argb: C.brand } }, bottom: { style: 'medium', color: { argb: C.brand } } };
+      cell.alignment = { horizontal: c === idx.amount ? 'left' : 'right', vertical: 'middle', indent: 1, readingOrder: 'rtl' };
+    }
+    const tc = totalRow.getCell(idx.amount);
+    tc.value = { formula: 'SUBTOTAL(9,' + amtL + FIRST + ':' + amtL + LAST + ')', result: total };   // يتحدث مع الفلترة
+    tc.numFmt = MONEY;
+    totalRow.height = 28;
+
+    ws.autoFilter = { from: { row: HEAD, column: 1 }, to: { row: LAST, column: cols.length } };
+    ws.pageSetup.printTitlesRow = HEAD + ':' + HEAD;
+
+    /* ════════ ورقة الملخص ════════ */
+    [24, 16, 20, 4, 14, 28, 18, 12, 18, 12, 12, 12].forEach((w, i) => { sm.getColumn(i + 1).width = w; });
+    titleBlock(sm, 12, 'ملخص الفواتير — ' + meta.monthLabel, 'تاريخ التصدير: ' + meta.exportedAt + (meta.filter ? '     |     ' + meta.filter : ''));
+
+    const det = "'الفواتير'!";
+    const stL = ws.getColumn(idx.status).letter;
+    const range = (L) => det + '$' + L + '$' + FIRST + ':$' + L + '$' + LAST;
+    const bySt = (s) => list.filter((r) => r.status === s);
+    const sumOf = (arr) => arr.reduce((a, r) => a + (typeof r.amount === 'number' ? r.amount : 0), 0);
+
+    // جدول الحالات
+    const kHead = 5;
+    headerRow(sm, kHead, ['البند', 'عدد الفواتير', 'إجمالي المبالغ']);
+    const kpis = [
+      ['جميع الفواتير', null, list.length, total],
+      ['معتمدة', 'approved', bySt('approved').length, sumOf(bySt('approved'))],
+      ['بانتظار المراجعة', 'new', bySt('new').length, sumOf(bySt('new'))],
+      ['مرفوضة', 'rejected', bySt('rejected').length, sumOf(bySt('rejected'))]
+    ];
+    kpis.forEach(([label, st, count, sum], i) => {
+      const row = sm.getRow(kHead + 1 + i);
+      const z = i % 2 === 1;
+      const a = row.getCell(1); a.value = label; styleBody(a, 'right', z, { font: { bold: true, color: { argb: st ? C.status[st].font : C.ink } } });
+      const b = row.getCell(2);
+      const c = row.getCell(3);
+      if (st) {
+        b.value = { formula: 'COUNTIF(' + range(stL) + ',"' + STATUS_LABEL[st] + '")', result: count };
+        c.value = { formula: 'SUMIF(' + range(stL) + ',"' + STATUS_LABEL[st] + '",' + range(amtL) + ')', result: sum };
+      } else {
+        b.value = { formula: 'COUNTA(' + range(ws.getColumn(idx.ref).letter) + ')', result: count };
+        c.value = { formula: 'SUM(' + range(amtL) + ')', result: sum };
+      }
+      styleBody(b, 'center', z, { font: { bold: true } });
+      styleBody(c, 'left', z, { font: { bold: true } });
+      c.numFmt = MONEY;
+      if (st) { a.fill = fill(C.status[st].fill); }
+      row.height = 24;
+    });
+    const avgRow = sm.getRow(kHead + 1 + kpis.length);
+    const av = avgRow.getCell(1); av.value = 'متوسط قيمة الفاتورة'; styleBody(av, 'right', false, { font: { bold: true } });
+    const withAmt = list.filter((r) => typeof r.amount === 'number');
+    const ac = avgRow.getCell(3);
+    ac.value = { formula: 'IFERROR(AVERAGE(' + range(amtL) + '),0)', result: withAmt.length ? sumOf(withAmt) / withAmt.length : 0 };
+    styleBody(ac, 'left', false, { font: { bold: true } }); ac.numFmt = MONEY;
+    styleBody(avgRow.getCell(2), 'center', false);
+    avgRow.height = 24;
+
+    // جدول الموظفين (من اليسار، يبدأ من العمود E)
+    const groups = {};
+    list.forEach((r) => {
+      const g = groups[r.jobNo] || (groups[r.jobNo] = { jobNo: r.jobNo, name: r.name, dept: r.dept || '', n: 0, sum: 0, approved: 0, pending: 0, rejected: 0 });
+      g.n++; g.sum += typeof r.amount === 'number' ? r.amount : 0;
+      if (r.status === 'approved') g.approved++; else if (r.status === 'rejected') g.rejected++; else g.pending++;
+    });
+    const emps = Object.values(groups).sort((a, b) => b.sum - a.sum || b.n - a.n);
+    const E0 = 5;   // العمود E
+    const eHeadRow = sm.getRow(kHead);
+    ['الرقم الوظيفي', 'اسم الموظف', 'القسم', 'عدد الفواتير', 'إجمالي المبالغ', 'معتمدة', 'بانتظار', 'مرفوضة'].forEach((label, i) => {
+      const c = eHeadRow.getCell(E0 + i);
+      c.value = label;
+      c.font = { name: FONT, size: 10.5, bold: true, color: { argb: C.white } };
+      c.fill = fill(C.brand);
+      c.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true, readingOrder: 'rtl' };
+      c.border = { top: thin(C.brand), bottom: thin(C.brand), left: thin('FF2E7A66'), right: thin('FF2E7A66') };
+    });
+    sm.getCell(kHead - 1, 1).value = 'حسب الحالة';
+    sm.getCell(kHead - 1, E0).value = 'حسب الموظف';
+    [sm.getCell(kHead - 1, 1), sm.getCell(kHead - 1, E0)].forEach((c) => {
+      c.font = { name: FONT, size: 12, bold: true, color: { argb: C.brand } };
+      c.alignment = { horizontal: 'right', vertical: 'bottom', readingOrder: 'rtl' };
+    });
+    sm.getRow(kHead - 1).height = 24;
+    emps.forEach((g, i) => {
+      const row = sm.getRow(kHead + 1 + i);
+      const z = i % 2 === 1;
+      const vals = [[g.jobNo, 'center', '@'], [g.name, 'right'], [g.dept, 'right'], [g.n, 'center'], [g.sum, 'left', MONEY],
+                    [g.approved, 'center'], [g.pending, 'center'], [g.rejected, 'center']];
+      vals.forEach(([v, align, fmt], j) => {
+        const c = row.getCell(E0 + j);
+        c.value = v;
+        styleBody(c, align, z, j === 1 || j === 4 ? { font: { bold: true } } : null);
+        if (fmt) c.numFmt = fmt;
+      });
+      if (!row.height || row.height < 22) row.height = 22;
+    });
+    // إجمالي الموظفين
+    const eTot = sm.getRow(kHead + 1 + emps.length);
+    const eFirst = kHead + 1, eLast = kHead + emps.length;
+    const colL = (j) => sm.getColumn(E0 + j).letter;
+    for (let j = 0; j < 8; j++) {
+      const c = eTot.getCell(E0 + j);
+      c.fill = fill(C.brandSoft);
+      c.font = { name: FONT, size: 11, bold: true, color: { argb: C.brand } };
+      c.border = { top: { style: 'medium', color: { argb: C.brand } }, bottom: { style: 'medium', color: { argb: C.brand } } };
+      c.alignment = { horizontal: j === 4 ? 'left' : j < 3 ? 'right' : 'center', vertical: 'middle', indent: j < 3 || j === 4 ? 1 : 0, readingOrder: 'rtl' };
+      if (j >= 3 && emps.length) {
+        const res = j === 3 ? list.length : j === 4 ? total : j === 5 ? bySt('approved').length : j === 6 ? list.length - bySt('approved').length - bySt('rejected').length : bySt('rejected').length;
+        c.value = { formula: 'SUM(' + colL(j) + eFirst + ':' + colL(j) + eLast + ')', result: res };
+        if (j === 4) c.numFmt = MONEY;
+      }
+    }
+    sm.mergeCells(eTot.number, E0, eTot.number, E0 + 2);
+    eTot.getCell(E0).value = 'الإجمالي (' + emps.length + ' موظف)';
+    eTot.height = 26;
+
+    wb.views = [{ activeTab: 0, firstSheet: 0, visibility: 'visible' }];
+    return wb;
+  }
+
+  function downloadBlob(blob, name) {
+    const a = h('a', { href: URL.createObjectURL(blob), download: name });
+    document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  }
+
+  function exportMeta() {
+    const parts = [];
+    if (state.status !== 'all') parts.push('الحالة: ' + STATUS_LABEL[state.status]);
+    if (state.q.trim()) parts.push('بحث: ' + state.q.trim());
+    return {
+      monthLabel: monthLabel(state.month),
+      exportedAt: new Date().toLocaleString(LOCALE, { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: true }),
+      filter: parts.length ? 'الفلتر: ' + parts.join(' · ') : ''
+    };
+  }
+
+  $('exportBtn').addEventListener('click', async () => {
     const list = filteredInvoices();
     if (!list.length) { toast('ما فيه بيانات للتصدير', true); return; }
+    const btn = $('exportBtn');
+    setBtnBusy(btn, true, 'جاري التجهيز…');
+    try {
+      const ExcelJS = await loadExcel();
+      // الأقدم أولاً في الملف (ترتيب طبيعي للسجلات)
+      const sorted = list.slice().sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)));
+      const wb = buildInvoiceWorkbook(ExcelJS, sorted, exportMeta());
+      const buf = await wb.xlsx.writeBuffer();
+      downloadBlob(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), 'فواتير-' + state.month + '.xlsx');
+      toast('تم تصدير ' + list.length + ' فاتورة إلى Excel ✓');
+    } catch (err) {
+      console.error(err);
+      exportCsv(list);
+      toast('تعذر تحميل أداة Excel — تم التصدير كـ CSV بدلاً منه', true);
+    } finally {
+      setBtnBusy(btn, false);
+    }
+  });
+
+  /* ── بديل احتياطي: CSV (لو ما قدر يحمّل أداة Excel) ── */
+  function exportCsv(list) {
     const cell = (v, keepText) => {
       let s = v == null ? '' : String(v);
       if (keepText && /^0\d+$/.test(s)) s = '="' + s + '"';            // Excel ما يحذف الأصفار
@@ -1396,12 +1717,8 @@
       cell(STATUS_LABEL[r.status] || r.status), cell(r.text), cell(r.adminNote), cell(r.file && r.file.url)
     ].join(','));
     const csv = '﻿' + [head.map((x) => cell(x)).join(',')].concat(rows).join('\r\n');
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
-    const a = h('a', { href: URL.createObjectURL(blob), download: 'فواتير-' + state.month + '.csv' });
-    document.body.append(a); a.click(); a.remove();
-    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
-    toast('تم تصدير ' + list.length + ' فاتورة');
-  });
+    downloadBlob(new Blob([csv], { type: 'text/csv;charset=utf-8' }), 'فواتير-' + state.month + '.csv');
+  }
 
   /* ═════════ الموظفين ═════════ */
   async function loadEmployees() {
