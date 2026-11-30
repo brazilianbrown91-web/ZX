@@ -61,6 +61,46 @@ function doGet(e) {
     .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.DEFAULT);
 }
 
+/**
+ * API للصفحات المستضافة خارج Apps Script (مثل GitHub Pages).
+ * الطلب: POST نص JSON  {"fn":"lookupEmployee","args":["1001","<cid>"]}
+ * الرد : JSON بنفس شكل رد google.script.run
+ * ملاحظة: لازم يكون النشر  Who has access: Anyone  عشان المتصفح يقدر يوصل له من رابط GitHub.
+ */
+const PUBLIC_API_ = {
+  lookupEmployee: lookupEmployee,
+  resumeSession: resumeSession,
+  submitInvoice: submitInvoice,
+  adminLogin: adminLogin,
+  adminPing: adminPing,
+  adminOverview: adminOverview,
+  adminUpdateInvoice: adminUpdateInvoice,
+  adminDeleteInvoice: adminDeleteInvoice,
+  adminListEmployees: adminListEmployees,
+  adminSaveEmployee: adminSaveEmployee,
+  adminDeleteEmployee: adminDeleteEmployee,
+  adminImportEmployees: adminImportEmployees,
+  adminChangePassword: adminChangePassword,
+  adminSecurityLog: adminSecurityLog,
+  adminClearSecurityLog: adminClearSecurityLog
+};
+
+function doPost(e) {
+  let out;
+  try {
+    const body = JSON.parse((e && e.postData && e.postData.contents) || '{}');
+    const fn = String(body.fn || '');
+    const args = Array.isArray(body.args) ? body.args.slice(0, 5) : [];
+    out = Object.prototype.hasOwnProperty.call(PUBLIC_API_, fn)
+      ? PUBLIC_API_[fn].apply(null, args)
+      : fail_('طلب غير معروف');
+  } catch (err) {
+    console.error(err);
+    out = fail_('طلب غير صالح');
+  }
+  return ContentService.createTextOutput(JSON.stringify(out)).setMimeType(ContentService.MimeType.JSON);
+}
+
 /* ═════════════════════════ Setup (run once) ═════════════════════════ */
 
 function setup() {

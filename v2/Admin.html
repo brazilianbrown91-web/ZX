@@ -345,6 +345,7 @@
 <div id="modalRoot"></div>
 <div class="toast" id="toast" role="status" aria-live="assertive"></div>
 
+<script src="config.js"></script>
 <script>
 (function () {
   'use strict';
@@ -359,8 +360,19 @@
         r[fn].apply(r, args);
       });
     }
+    if (API_URL) {
+      // صفحة مستضافة على GitHub ← نكلم Apps Script مباشرة
+      return fetch(API_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({ fn, args }),
+        redirect: 'follow'
+      }).then((r) => { if (!r.ok) throw new Error('تعذر الاتصال بالخادم'); return r.json(); });
+    }
     return Promise.resolve().then(() => LocalServer[fn](...args));
   }
+  const API_URL = !IS_GAS && typeof window.INVOICE_API_URL === 'string' && /^(https:\/\/|http:\/\/(127\.0\.0\.1|localhost)[:/])/.test(window.INVOICE_API_URL.trim()) ? window.INVOICE_API_URL.trim() : '';
+  const LOCAL = !IS_GAS && !API_URL;
 
   /* ═════════════ النظام المحلي (نفس الكود في Index.html و Admin.html) ═════════════
      لما تفتح الملفات مباشرة بدون Apps Script، الصفحتين يتشاركون قاعدة بيانات المتصفح (IndexedDB):
@@ -923,11 +935,12 @@
       state.months = res.months;
       state.invoices = res.invoices || [];
       state.statuses = res.statuses || STATUS_LABEL;
-      state.appUrl = res.appUrl || '';
+      // على GitHub نعطي الموظفين رابط GitHub نفسه، مو رابط Apps Script
+      state.appUrl = API_URL ? new URL('Index.html', location.href).href : (res.appUrl || '');
       $('appUrl').value = state.appUrl ? state.appUrl : '(يظهر بعد النشر كـ Web app)';
       $('localNote').classList.toggle('hidden', !res.local);
       $('gasNote').classList.toggle('hidden', !!res.local);
-      $('topSub').textContent = res.local ? 'مربوطة بصفحة الموظفين على هذا الجهاز · تتحدث تلقائياً' : 'مراجعة واعتماد فواتير الموظفين';
+      $('topSub').textContent = res.local ? '⚠️ وضع تجريبي: البيانات على هذا الجهاز فقط — اربط Apps Script في config.js' : 'مراجعة واعتماد فواتير الموظفين';
       const badge = $('secBadge');
       badge.textContent = res.securityRecent || '';
       badge.classList.toggle('hidden', !res.securityRecent);
@@ -1310,21 +1323,29 @@
     finally { setBtnBusy(btn, false); }
   });
 
-  /* ═════════ تحديث تلقائي لما الموظف يرفع فاتورة (النظام المحلي) ═════════ */
-  let liveTimer = null;
+  /* ═════════ تحديث تلقائي لما الموظف يرفع فاتورة ═════════ */
+  let liveTimer = null, liveBusy = false;
   function liveRefresh() {
-    if (!state.token || IS_GAS) return;
+    if (!state.token || state.tab !== 'invoices' || $('drawerRoot').firstChild || $('modalRoot').firstChild) return;
     clearTimeout(liveTimer);
     liveTimer = setTimeout(async () => {
-      const before = state.invoices.length, viewing = state.month;
-      await loadOverview(viewing);
-      if (state.invoices.length > before && viewing === state.month) toast('📥 وصلت فاتورة جديدة');
+      if (liveBusy) return;
+      liveBusy = true;
+      try {
+        const before = state.invoices.length, viewing = state.month;
+        await loadOverview(viewing);
+        if (state.invoices.length > before && viewing === state.month) toast('📥 وصلت فاتورة جديدة');
+      } finally { liveBusy = false; }
     }, 250);
   }
-  if (!IS_GAS) {
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) liveRefresh(); });
+  if (LOCAL) {
+    // نفس الجهاز: تنبيه فوري من صفحة الموظفين
     try { new BroadcastChannel('invoice-system').onmessage = liveRefresh; } catch (_) {}
     window.addEventListener('storage', (e) => { if (e.key === 'inv_changed') liveRefresh(); });
-    document.addEventListener('visibilitychange', () => { if (!document.hidden) liveRefresh(); });
+  } else {
+    // الخادم (Apps Script): فحص كل 30 ثانية طالما الصفحة مفتوحة قدامك
+    setInterval(() => { if (!document.hidden) liveRefresh(); }, 30000);
   }
 
   /* ═════════ بدء ═════════ */
@@ -1332,7 +1353,7 @@
     let saved = null;
     try { saved = sessionStorage.getItem('inv_admin'); } catch (_) {}
     if (!saved) {
-      if (!IS_GAS) {
+      if (LOCAL) {
         const st = await call('adminStatus');
         if (st && !st.ok) { showLogin(st.message); return; }
         showLogin('', !!(st && st.needsSetup));

@@ -7,8 +7,26 @@
 | `Code.gs` | الخادم (Apps Script): التحقق من الموظفين، حفظ الفواتير في Drive، API لوحة الإدارة |
 | `Index.html` | صفحة الموظفين: إدخال الرقم الوظيفي ← رفع الفاتورة (ملف PDF/صورة أو نص) |
 | `Admin.html` | لوحة الإدارة: مراجعة واعتماد الفواتير، إدارة الموظفين، التصدير CSV، سجل الأمان |
+| `config.js` | رابط Apps Script اللي تكلمه الصفحات لما تكون على GitHub Pages |
 
-## طريقتين للتشغيل
+## ✅ الطريقة الموصى بها: صفحات GitHub + خادم Apps Script
+الموظفين يفتحون رابط GitHub، والبيانات كلها تنحفظ في Google Drive حقك ← تشتغل من أي جهاز.
+
+1. سوِّ خطوات القسم التالي (1 إلى 4) لنشر `Code.gs` على Apps Script.
+   ⚠️ في **Who has access** اختر **Anyone** (لازم، عشان صفحات GitHub تقدر توصل للخادم).
+2. انسخ رابط الـ Web app اللي ينتهي بـ `/exec`.
+3. في GitHub افتح `v2/config.js` ← اضغط ✏️ ← الصق الرابط:
+   ```js
+   window.INVOICE_API_URL = 'https://script.google.com/macros/s/AKfy.../exec';
+   ```
+   ← **Commit changes**. انتظر دقيقة لين ينشر GitHub Pages.
+4. الروابط:
+   - الموظفين: `https://<حسابك>.github.io/ZX/`
+   - الإدارة: `https://<حسابك>.github.io/ZX/v2/Admin.html`
+
+> لو عدّلت `Code.gs` بعدين: **Deploy ← Manage deployments ← ✏️ ← Version: New version** عشان يبقى نفس الرابط.
+
+## طرق التشغيل
 
 ### 1) على Google Apps Script (للاستخدام الفعلي من أي جهاز)
 1. افتح [script.google.com](https://script.google.com) ← **New project**.
@@ -35,7 +53,7 @@ files/2026-11/…       المرفقات
 ```
 
 ### 2) محلياً بدون أي خادم (للتجربة على جهاز واحد)
-افتح `Admin.html` و `Index.html` مباشرة في المتصفح (Chrome أو Edge).
+لو `config.js` فاضي، افتح `Admin.html` و `Index.html` مباشرة في المتصفح (Chrome أو Edge).
 الصفحتين مربوطتين عن طريق قاعدة بيانات المتصفح (IndexedDB)، وأي فاتورة يرفعها الموظف تظهر في لوحة الإدارة فوراً.
 
 > ⚠️ الوضع المحلي يشتغل فقط على **نفس الجهاز ونفس المتصفح**، ومسح بيانات المتصفح يمسح الفواتير.
