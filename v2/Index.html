@@ -271,6 +271,238 @@
 (function () {
   'use strict';
 
+  /* ═════════════ Supabase: قاعدة بيانات أونلاين مشتركة بين كل الأجهزة (نفس الكود في الصفحتين) ═════════════
+     يتفعّل لما يكون SUPABASE_URL و SUPABASE_KEY مكتوبين في config.js */
+  const SupabaseServer = (() => {
+    const URL_ = String(window.SUPABASE_URL || '').trim().replace(/\/+$/, '');
+    const KEY_ = String(window.SUPABASE_KEY || '').trim();
+    const enabled = /^https:\/\/[a-z0-9-]+\.supabase\.co$/i.test(URL_) && KEY_.length > 20;
+    const LIB = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.js';
+    const BUCKET = 'invoices', TZ = 'Asia/Riyadh';
+    const STATUSES = { new: 'جديدة', approved: 'معتمدة', rejected: 'مرفوضة' };
+
+    let clientP = null;
+    const authStore = (() => { try { sessionStorage.setItem('_t', '1'); sessionStorage.removeItem('_t'); return sessionStorage; } catch (_) { return undefined; } })();
+    const client = () => clientP || (clientP = new Promise((res, rej) => {
+      const make = () => res(window.supabase.createClient(URL_, KEY_, {
+        auth: { storage: authStore, storageKey: 'inv-admin-auth', persistSession: !!authStore, autoRefreshToken: true, detectSessionInUrl: false }
+      }));
+      if (window.supabase && window.supabase.createClient) { make(); return; }
+      const s = document.createElement('script');
+      s.src = LIB;
+      s.onload = make;
+      s.onerror = () => { clientP = null; rej(new Error('تعذر الاتصال بالإنترنت — حاول مرة ثانية')); };
+      document.head.appendChild(s);
+    }));
+
+    const ok = (o) => Object.assign({ ok: true }, o);
+    const fail = (message, code) => ({ ok: false, message, code: code || '' });
+    const AUTH = 'AUTH';
+    const dbMsg = (err) => {
+      const m = String((err && (err.message || err.error_description)) || err || '');
+      if (/Could not find the (function|table)|schema cache|does not exist/i.test(m)) return 'قاعدة البيانات غير مجهزة — شغّل ملف supabase.sql في Supabase';
+      if (/Failed to fetch|NetworkError|network/i.test(m)) return 'تعذر الاتصال بالإنترنت — حاول مرة ثانية';
+      if (/duplicate key|23505/i.test(m)) return 'موجود مسبقاً';
+      return m || 'صار خطأ';
+    };
+    const safe = (fn) => async (...a) => {
+      try { return await fn(...a); } catch (e) { console.error(e); return fail(dbMsg(e)); }
+    };
+    const rpc = async (fn, args) => {
+      const { data, error } = await (await client()).rpc(fn, args || {});
+      if (error) throw error;
+      return data;
+    };
+    const q = (res) => { if (res.error) throw res.error; return res.data; };
+
+    const digits = (v) => String(v == null ? '' : v).replace(/[٠-٩]/g, (d) => d.charCodeAt(0) - 0x0660).replace(/[۰-۹]/g, (d) => d.charCodeAt(0) - 0x06F0).trim();
+    const line = (s) => String(s == null ? '' : s).replace(/[\u0000-\u001F\u007F]+/g, ' ').replace(/\s+/g, ' ').trim();
+    const monthKey = (d) => {
+      const o = {};
+      new Intl.DateTimeFormat('en-US', { timeZone: TZ, year: 'numeric', month: '2-digit' }).formatToParts(d).forEach((p) => { o[p.type] = p.value; });
+      return o.year + '-' + o.month;
+    };
+    const isMonth = (m) => typeof m === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(m);
+    const b64ToBytes = (s) => { const bin = atob(s); const out = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i); return out; };
+    const sniff = (b) => {
+      if (b.length < 12) return '';
+      const a = (f, t) => String.fromCharCode.apply(null, b.subarray(f, Math.min(t, b.length)));
+      if (a(0, 1024).indexOf('%PDF-') !== -1) return 'application/pdf';
+      if (b[0] === 0xFF && b[1] === 0xD8 && b[2] === 0xFF) return 'image/jpeg';
+      if (b[0] === 0x89 && a(1, 4) === 'PNG') return 'image/png';
+      if (a(0, 4) === 'RIFF' && a(8, 12) === 'WEBP') return 'image/webp';
+      if (a(4, 8) === 'ftyp') {
+        const br = a(8, 12);
+        if (/^(heic|heix|hevc|hevx|heim|heis)$/.test(br)) return 'image/heic';
+        if (/^(mif1|msf1|heif)$/.test(br)) return 'image/heif';
+      }
+      return '';
+    };
+    const mapInv = (r) => ({
+      id: r.id, createdAt: r.created_at, updatedAt: r.updated_at, jobNo: r.job_no, name: r.name, dept: r.dept,
+      mode: r.mode, invoiceNo: r.invoice_no, amount: r.amount == null ? null : Number(r.amount), text: r.body,
+      status: r.status, adminNote: r.admin_note,
+      file: r.file_path ? { id: r.file_path, name: r.file_name, type: r.file_type, size: Number(r.file_size) || 0, local: true } : null
+    });
+    const mapEmp = (r) => ({ jobNo: r.job_no, name: r.name, dept: r.dept, active: r.active, createdAt: r.created_at, updatedAt: r.updated_at });
+
+    // كل دوال الإدارة: تتأكد إن فيه جلسة دخول صالحة
+    const adm = (fn) => async (_token, ...a) => {
+      try {
+        const sb = await client();
+        const { data } = await sb.auth.getSession();
+        if (!data || !data.session) return fail('انتهت الجلسة، سجّل الدخول من جديد', AUTH);
+        return await fn(sb, ...a);
+      } catch (e) {
+        console.error(e);
+        if (/JWT|not admin|permission denied|row-level security/i.test(String(e && e.message))) return fail('انتهت الجلسة، سجّل الدخول من جديد', AUTH);
+        return fail(dbMsg(e));
+      }
+    };
+
+    return {
+      enabled,
+
+      /* ── صفحة الموظفين ── */
+      lookupEmployee: safe((jobNo, cid) => rpc('lookup_employee', { p_job_no: String(jobNo || ''), p_cid: String(cid || '') })),
+      resumeSession: safe((token) => rpc('resume_session', { p_token: String(token || '') })),
+      submitInvoice: safe(async (p) => {
+        p = p || {};
+        let key = null, fname = '';
+        if (p.mode === 'file') {
+          const f = p.file || {};
+          if (!f.data) return fail('اختر ملف الفاتورة');
+          let bytes;
+          try { bytes = b64ToBytes(f.data); } catch (_) { return fail('الملف تالف، جرّب ملف ثاني'); }
+          const type = sniff(bytes);
+          if (!type) return fail('نوع الملف غير مدعوم أو الملف تالف (PDF أو صورة فقط)');
+          const slot = await rpc('create_upload', { p_token: p.token, p_type: type, p_size: bytes.length, p_invoice_no: String(p.invoiceNo || '') });
+          if (!slot || !slot.ok) return slot || fail('تعذر تجهيز الرفع');
+          const up = await (await client()).storage.from(BUCKET).upload(slot.path, new Blob([bytes], { type }), { contentType: type, upsert: false });
+          if (up.error) return fail('تعذر رفع الملف: ' + dbMsg(up.error));
+          key = slot.key;
+          fname = String(f.name || '');
+        }
+        return rpc('submit_invoice', {
+          p_token: p.token, p_mode: p.mode === 'file' ? 'file' : 'text',
+          p_invoice_no: String(p.invoiceNo || ''), p_amount: String(p.amount || ''), p_text: String(p.text || ''),
+          p_upload_key: key, p_file_name: fname
+        });
+      }),
+
+      /* ── لوحة الإدارة ── */
+      adminLogin: safe(async (password, _cid, email) => {
+        const sb = await client();
+        const { error } = await sb.auth.signInWithPassword({ email: String(email || '').trim(), password: String(password || '') });
+        if (error) return fail(/confirm/i.test(error.message) ? 'الإيميل ما تأكد — فعّل الحساب من Supabase' : 'الإيميل أو كلمة المرور غير صحيحة');
+        if (!(await rpc('claim_admin'))) { await sb.auth.signOut(); return fail('هذا الحساب ما عنده صلاحية الإدارة'); }
+        return ok({ token: 'supabase' });
+      }),
+
+      adminLogout: safe(async () => { await (await client()).auth.signOut(); return ok(); }),
+
+      adminPing: adm(async () => ((await rpc('is_admin')) ? ok() : fail('انتهت الجلسة، سجّل الدخول من جديد', AUTH))),
+
+      adminOverview: adm(async (sb, month) => {
+        const cur = monthKey(new Date());
+        const months = (await rpc('admin_months')) || [];
+        if (months.indexOf(cur) === -1) months.push(cur);
+        months.sort().reverse();
+        const m = isMonth(month) ? month : cur;
+        const rows = q(await sb.from('invoices').select('*').eq('month', m).order('created_at', { ascending: false }));
+        const sec = await sb.from('security_log').select('id', { count: 'exact', head: true })
+          .gt('at', new Date(Date.now() - 864e5).toISOString()).like('msg', '%خاطئة%');
+        return ok({ month: m, months, invoices: rows.map(mapInv), statuses: STATUSES, backend: 'supabase',
+          appUrl: new URL('Index.html', location.href).href, securityRecent: sec.count || 0 });
+      }),
+
+      adminUpdateInvoice: adm(async (sb, _month, id, c) => {
+        c = c || {};
+        const patch = {};
+        if (c.status !== undefined) { if (!STATUSES[c.status]) return fail('حالة غير صالحة'); patch.status = c.status; }
+        if (c.adminNote !== undefined) patch.admin_note = String(c.adminNote).trim().slice(0, 1000);
+        const r = q(await sb.from('invoices').update(patch).eq('id', id).select().maybeSingle());
+        return r ? ok({ invoice: mapInv(r) }) : fail('الفاتورة غير موجودة');
+      }),
+
+      adminDeleteInvoice: adm(async (sb, _month, id) => {
+        const r = q(await sb.from('invoices').select('file_path').eq('id', id).maybeSingle());
+        if (!r) return fail('الفاتورة غير موجودة');
+        if (r.file_path) await sb.storage.from(BUCKET).remove([r.file_path]);
+        q(await sb.from('invoices').delete().eq('id', id));
+        return ok();
+      }),
+
+      adminGetFile: adm(async (sb, path) => {
+        const { data, error } = await sb.storage.from(BUCKET).download(String(path || ''));
+        return error || !data ? fail('تعذر فتح الملف') : ok({ blob: data });
+      }),
+
+      adminListEmployees: adm(async (sb) => ok({ employees: q(await sb.from('employees').select('*').order('job_no')).map(mapEmp) })),
+
+      adminSaveEmployee: adm(async (sb, emp, orig) => {
+        emp = emp || {};
+        const jobNo = digits(emp.jobNo), name = line(emp.name).slice(0, 80), dept = line(emp.dept).slice(0, 80);
+        if (!/^\d{4}$/.test(jobNo)) return fail('الرقم الوظيفي لازم يكون 4 أرقام');
+        if (name.length < 2) return fail('اكتب اسم الموظف');
+        const row = { job_no: jobNo, name, dept, active: emp.active !== false };
+        const res = orig
+          ? await sb.from('employees').update(row).eq('job_no', digits(orig)).select().maybeSingle()
+          : await sb.from('employees').insert(row).select().maybeSingle();
+        if (res.error && /duplicate|23505/i.test(res.error.message + res.error.code)) return fail('الرقم الوظيفي ' + jobNo + ' مستخدم لموظف آخر');
+        const r = q(res);
+        return r ? ok({ employee: mapEmp(r) }) : fail('الموظف غير موجود');
+      }),
+
+      adminDeleteEmployee: adm(async (sb, jobNo) => {
+        q(await sb.from('employees').delete().eq('job_no', digits(jobNo)));
+        return ok();
+      }),
+
+      adminImportEmployees: adm(async (sb, raw) => {
+        const rows = {}, errors = [];
+        String(raw || '').split(/\r?\n/).slice(0, 5000).forEach((ln, i) => {
+          if (!ln.trim()) return;
+          const p = ln.split(/\t|,|،|;|؛/).map((s) => s.trim());
+          const jobNo = digits(p[0]);
+          if (!/^\d{4}$/.test(jobNo)) {
+            if (i === 0 && !/\d/.test(p[0])) return;   // سطر العناوين
+            errors.push('سطر ' + (i + 1) + ': رقم وظيفي غير صالح "' + p[0].slice(0, 20) + '"');
+            return;
+          }
+          const name = line(p[1]).slice(0, 80);
+          if (name.length < 2) { errors.push('سطر ' + (i + 1) + ': الاسم ناقص'); return; }
+          const active = p.length > 3 && p[3] !== '' ? !/^(false|no|0|لا|غير نشط|موقوف)$/i.test(p[3]) : true;
+          rows[jobNo] = { job_no: jobNo, name, dept: line(p[2]).slice(0, 80), active };
+        });
+        const list = Object.values(rows);
+        let updated = 0;
+        if (list.length) {
+          const existing = q(await sb.from('employees').select('job_no').in('job_no', list.map((r) => r.job_no)));
+          updated = existing.length;
+          q(await sb.from('employees').upsert(list, { onConflict: 'job_no' }));
+        }
+        return ok({ added: list.length - updated, updated, errorCount: errors.length, errors: errors.slice(0, 20) });
+      }),
+
+      adminChangePassword: adm(async (sb, oldPw, newPw) => {
+        const { data } = await sb.auth.getUser();
+        const email = data && data.user && data.user.email;
+        const chk = await sb.auth.signInWithPassword({ email, password: String(oldPw || '') });
+        if (chk.error) return fail('كلمة المرور الحالية غير صحيحة');
+        if (typeof newPw !== 'string' || newPw.length < 8) return fail('كلمة المرور الجديدة لازم تكون 8 أحرف على الأقل');
+        const up = await sb.auth.updateUser({ password: newPw });
+        if (up.error) return fail(dbMsg(up.error));
+        await sb.from('security_log').insert({ msg: 'تم تغيير كلمة مرور الإدارة' });
+        return ok({ token: 'supabase' });
+      }),
+
+      adminSecurityLog: adm(async (sb) => ok({ events: q(await sb.from('security_log').select('at,msg').order('at', { ascending: false }).limit(30)) })),
+
+      adminClearSecurityLog: adm(async (sb) => { q(await sb.from('security_log').delete().gt('id', 0)); return ok(); })
+    };
+  })();
+
   /* ───────── اتصال بالسيرفر: Apps Script لو منشور، وإلا النظام المحلي المشترك مع لوحة الإدارة ───────── */
   var IS_GAS = typeof google !== 'undefined' && google.script && google.script.run;
 
@@ -282,6 +514,7 @@
         runner[fn].apply(runner, args);
       });
     }
+    if (SupabaseServer.enabled) return SupabaseServer[fn].apply(null, args);
     if (API_URL) {
       // صفحة مستضافة على GitHub ← نكلم Apps Script مباشرة (البيانات مشتركة بين كل الأجهزة)
       return fetch(API_URL, {
@@ -297,7 +530,7 @@
     return Promise.resolve().then(function () { return LocalServer[fn].apply(null, args); });
   }
   var API_URL = !IS_GAS && typeof window.INVOICE_API_URL === 'string' && /^(https:\/\/|http:\/\/(127\.0\.0\.1|localhost)[:/])/.test(window.INVOICE_API_URL.trim()) ? window.INVOICE_API_URL.trim() : '';
-  if (!IS_GAS && !API_URL) {
+  if (!IS_GAS && !API_URL && !SupabaseServer.enabled) {
     var ft = document.querySelector('footer');
     if (ft) ft.textContent = '⚠️ وضع تجريبي: البيانات محفوظة على هذا الجهاز فقط';
   }

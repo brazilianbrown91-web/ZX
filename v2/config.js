@@ -1,10 +1,12 @@
 /*
- * إعداد الربط بين صفحات GitHub و Google Apps Script
- * ───────────────────────────────────────────────
- * بعد ما تنشر Code.gs كـ Web app (Who has access: Anyone)
- * الصق رابط /exec بين علامتي التنصيص، مثال:
- *   window.INVOICE_API_URL = 'https://script.google.com/macros/s/AKfy.../exec';
- *
- * لو تركته فاضي، النظام يشتغل بالوضع المحلي (البيانات على نفس الجهاز فقط).
+ * إعداد الاتصال بقاعدة البيانات
+ * ─────────────────────────────
+ * Supabase (المستخدم حالياً): رابط المشروع + المفتاح العام (publishable).
+ * المفتاح العام مصمم يكون مكشوف في الصفحة — الحماية في قاعدة البيانات نفسها (supabase.sql).
+ * لا تحط هنا أبداً المفتاح السري (secret / service_role).
  */
+window.SUPABASE_URL = 'https://efhfhdvmbetzypquexrj.supabase.co';
+window.SUPABASE_KEY = 'sb_publishable_zXUAeCJzRqOJXfsoKJlP2w_vJLpvgxo';
+
+/* بديل: رابط Google Apps Script (/exec) — يُستخدم فقط لو Supabase فاضي */
 window.INVOICE_API_URL = '';

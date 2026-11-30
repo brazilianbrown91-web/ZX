@@ -7,9 +7,19 @@
 | `Code.gs` | الخادم (Apps Script): التحقق من الموظفين، حفظ الفواتير في Drive، API لوحة الإدارة |
 | `Index.html` | صفحة الموظفين: إدخال الرقم الوظيفي ← رفع الفاتورة (ملف PDF/صورة أو نص) |
 | `Admin.html` | لوحة الإدارة: مراجعة واعتماد الفواتير، إدارة الموظفين، التصدير CSV، سجل الأمان |
-| `config.js` | رابط Apps Script اللي تكلمه الصفحات لما تكون على GitHub Pages |
+| `config.js` | إعدادات الاتصال (Supabase أو Apps Script) |
+| `supabase.sql` | قاعدة بيانات Supabase: الجداول + الدوال + الحماية + تخزين المرفقات |
 
-## ✅ الطريقة الموصى بها: صفحات GitHub + خادم Apps Script
+## ✅ المستخدم حالياً: صفحات GitHub + قاعدة بيانات Supabase
+1. Supabase ← **SQL Editor** ← **New query** ← الصق `supabase.sql` كامل ← **Run**.
+2. Supabase ← **Authentication** ← **Users** ← **Add user** ← **Create new user**
+   ← اكتب إيميلك وكلمة مرور ← فعّل **Auto Confirm User** ← **Create user**.
+3. افتح لوحة الإدارة `…/ZX/v2/Admin.html` وسجل دخول بنفس الإيميل وكلمة المرور.
+   **أول حساب يسجل دخول يصير هو المسؤول**، وبعده ما أحد ثاني يقدر.
+4. (مستحسن) Authentication ← **Sign In / Providers** ← أوقف **Allow new users to sign up**.
+5. أضف الموظفين من تبويب «الموظفين».
+
+## بديل: صفحات GitHub + خادم Apps Script
 الموظفين يفتحون رابط GitHub، والبيانات كلها تنحفظ في Google Drive حقك ← تشتغل من أي جهاز.
 
 1. سوِّ خطوات القسم التالي (1 إلى 4) لنشر `Code.gs` على Apps Script.
