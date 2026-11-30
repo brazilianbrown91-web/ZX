@@ -3,6 +3,8 @@
 <head>
 <base target="_top">
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; connect-src 'self' https://*.supabase.co wss://*.supabase.co https://script.google.com https://script.googleusercontent.com; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>إدارة الفواتير</title>
 <link rel="icon" type="image/png" sizes="32x32" href="favicon.png">
@@ -176,6 +178,11 @@
   .sec-list .dot{width:8px; height:8px; border-radius:50%; background:var(--warn); margin-top:7px; flex:none}
   .sec-list .when{font-size:12px; color:var(--muted)}
   .note{font-size:12.5px; color:var(--muted); line-height:1.7; margin:0}
+  .pin-big{font:700 34px/1 ui-monospace,Menlo,monospace; letter-spacing:8px; direction:ltr; text-align:center; padding:16px; border-radius:12px; background:var(--brand-soft); color:var(--brand); border:1px dashed #9fcbbb; margin:6px 0 12px}
+  .pin-input{font:600 26px/1 ui-monospace,Menlo,monospace !important; letter-spacing:10px; text-align:center !important}
+  .pins-table{width:100%; border-collapse:collapse; margin:6px 0 4px}
+  .pins-table td, .pins-table th{padding:8px 10px; border-bottom:1px solid var(--line); font-size:13.5px}
+  .pins-table .mono{font-size:15px; letter-spacing:2px}
   .result-box{background:var(--surface-2); border:1px solid var(--line); border-radius:10px; padding:10px 12px; font-size:13px; margin-top:10px; line-height:1.7}
 
   .spin{width:16px; height:16px; border-radius:50%; border:2.5px solid rgba(255,255,255,.4); border-top-color:#fff; animation:rot .7s linear infinite; flex:none}
@@ -234,6 +241,10 @@
           <label for="loginPw2">تأكيد كلمة المرور</label>
           <input class="input ltr" type="password" id="loginPw2" autocomplete="new-password">
         </div>
+        <div class="field hidden" id="loginCodeField">
+          <label for="loginCode">رمز تفعيل المسؤول <small>(يظهر في Supabase بعد تشغيل supabase.sql)</small></label>
+          <input class="input ltr" id="loginCode" autocomplete="off" maxlength="24" spellcheck="false">
+        </div>
         <button class="btn block" type="submit" id="loginBtn">دخول</button>
         <div class="err-msg" id="loginErr" role="alert"></div>
       </form>
@@ -288,6 +299,7 @@
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
           <input class="input" id="empSearch" type="search" placeholder="بحث بالاسم، الرقم أو القسم">
         </div>
+        <button class="btn ghost hidden" id="pinsBtn" type="button"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="7.5" cy="15.5" r="4.5"/><path d="M10.7 12.3L21 2M16 7l3 3M18 5l2 2"/></svg>رموز سرية للجميع</button>
         <button class="btn ghost" id="importBtn" type="button"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M17 8l-5-5-5 5M12 3v12"/></svg>استيراد</button>
         <button class="btn" id="addEmpBtn" type="button"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>إضافة موظف</button>
       </div>
@@ -367,6 +379,7 @@
     const KEY_ = String(window.SUPABASE_KEY || '').trim();
     const enabled = /^https:\/\/[a-z0-9-]+\.supabase\.co$/i.test(URL_) && KEY_.length > 20;
     const LIB = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.js';
+    const LIB_SRI = 'sha384-TcHRA3zBbn+Lexh5n+Oil4guNPOS3rjNDpGRAN46u/s/mB2IZ50ceC6TYDU2yvgK';   // بصمة الملف: المتصفح يرفض أي نسخة معدّلة
     const BUCKET = 'invoices', TZ = 'Asia/Riyadh';
     const STATUSES = { new: 'جديدة', approved: 'معتمدة', rejected: 'مرفوضة' };
 
@@ -379,6 +392,8 @@
       if (window.supabase && window.supabase.createClient) { make(); return; }
       const s = document.createElement('script');
       s.src = LIB;
+      s.integrity = LIB_SRI;
+      s.crossOrigin = 'anonymous';
       s.onload = make;
       s.onerror = () => { clientP = null; rej(new Error('تعذر الاتصال بالإنترنت — حاول مرة ثانية')); };
       document.head.appendChild(s);
@@ -433,7 +448,9 @@
       status: r.status, adminNote: r.admin_note,
       file: r.file_path ? { id: r.file_path, name: r.file_name, type: r.file_type, size: Number(r.file_size) || 0, local: true } : null
     });
-    const mapEmp = (r) => ({ jobNo: r.job_no, name: r.name, dept: r.dept, active: r.active, createdAt: r.created_at, updatedAt: r.updated_at });
+    const EMP_COLS = 'job_no,name,dept,active,created_at,updated_at,pin_set_at,failed_pins,locked_until';
+    const mapEmp = (r) => ({ jobNo: r.job_no, name: r.name, dept: r.dept, active: r.active, createdAt: r.created_at, updatedAt: r.updated_at,
+      hasPin: !!r.pin_set_at, pinSetAt: r.pin_set_at || null, lockedUntil: r.locked_until && Date.parse(r.locked_until) > Date.now() ? r.locked_until : null });
 
     // كل دوال الإدارة: تتأكد إن فيه جلسة دخول صالحة
     const adm = (fn) => async (_token, ...a) => {
@@ -480,12 +497,16 @@
       }),
 
       /* ── لوحة الإدارة ── */
-      adminLogin: safe(async (password, _cid, email) => {
+      adminLogin: safe(async (password, _cid, email, setupCode) => {
         const sb = await client();
         const { error } = await sb.auth.signInWithPassword({ email: String(email || '').trim(), password: String(password || '') });
         if (error) return fail(/confirm/i.test(error.message) ? 'الإيميل ما تأكد — فعّل الحساب من Supabase' : 'الإيميل أو كلمة المرور غير صحيحة');
-        if (!(await rpc('claim_admin'))) { await sb.auth.signOut(); return fail('هذا الحساب ما عنده صلاحية الإدارة'); }
-        return ok({ token: 'supabase' });
+        const code = String(setupCode || '').trim();
+        if (await rpc('claim_admin', { p_code: code || null })) return ok({ token: 'supabase' });
+        const needsSetup = await rpc('admin_setup_needed');
+        await sb.auth.signOut();
+        if (needsSetup) return fail(code ? 'رمز التفعيل غير صحيح' : 'أول دخول للنظام: أدخل رمز تفعيل المسؤول', 'SETUP_CODE');
+        return fail('هذا الحساب ما عنده صلاحية الإدارة');
       }),
 
       adminLogout: safe(async () => { await (await client()).auth.signOut(); return ok(); }),
@@ -527,7 +548,7 @@
         return error || !data ? fail('تعذر فتح الملف') : ok({ blob: data });
       }),
 
-      adminListEmployees: adm(async (sb) => ok({ employees: q(await sb.from('employees').select('*').order('job_no')).map(mapEmp) })),
+      adminListEmployees: adm(async (sb) => ok({ employees: q(await sb.from('employees').select(EMP_COLS).order('job_no')).map(mapEmp) })),
 
       adminSaveEmployee: adm(async (sb, emp, orig) => {
         emp = emp || {};
@@ -536,8 +557,8 @@
         if (name.length < 2) return fail('اكتب اسم الموظف');
         const row = { job_no: jobNo, name, dept, active: emp.active !== false };
         const res = orig
-          ? await sb.from('employees').update(row).eq('job_no', digits(orig)).select().maybeSingle()
-          : await sb.from('employees').insert(row).select().maybeSingle();
+          ? await sb.from('employees').update(row).eq('job_no', digits(orig)).select(EMP_COLS).maybeSingle()
+          : await sb.from('employees').insert(row).select(EMP_COLS).maybeSingle();
         if (res.error && /duplicate|23505/i.test(res.error.message + res.error.code)) return fail('الرقم الوظيفي ' + jobNo + ' مستخدم لموظف آخر');
         const r = q(res);
         return r ? ok({ employee: mapEmp(r) }) : fail('الموظف غير موجود');
@@ -585,6 +606,11 @@
         await sb.from('security_log').insert({ msg: 'تم تغيير كلمة مرور الإدارة' });
         return ok({ token: 'supabase' });
       }),
+
+      adminSetPin: adm(async (sb, jobNo, pin) => rpc('admin_set_pin', { p_job_no: String(jobNo || ''), p_pin: String(pin || '') })),
+      adminGeneratePins: adm(async () => rpc('admin_generate_missing_pins')),
+      adminUnlockEmployee: adm(async (sb, jobNo) => rpc('admin_unlock_employee', { p_job_no: String(jobNo || '') })),
+      adminRevokeSessions: adm(async (sb, jobNo) => rpc('admin_revoke_sessions', { p_job_no: String(jobNo || '') })),
 
       adminSecurityLog: adm(async (sb) => ok({ events: q(await sb.from('security_log').select('at,msg').order('at', { ascending: false }).limit(30)) })),
 
@@ -979,6 +1005,7 @@
   }
 
   const ICON = {
+    key: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="7.5" cy="15.5" r="4.5"/><path d="M10.7 12.3L21 2M16 7l3 3M18 5l2 2"/></svg>',
     edit: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>',
     del: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/></svg>',
     close: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>',
@@ -1123,7 +1150,13 @@
     }
     setBtnBusy(btn, true, setupMode ? 'جاري الإنشاء…' : 'جاري الدخول…');
     try {
-      const res = setupMode ? await call('adminSetup', pw) : await call('adminLogin', pw, clientId(), $('loginEmail').value);
+      const res = setupMode ? await call('adminSetup', pw) : await call('adminLogin', pw, clientId(), $('loginEmail').value, $('loginCode').value);
+      if (res && res.code === 'SETUP_CODE') {
+        $('loginCodeField').classList.remove('hidden');
+        $('loginErr').textContent = res.message;
+        $('loginCode').focus();
+        return;
+      }
       if (res && res.code === 'SETUP') { setBtnBusy(btn, false); showLogin(res.message, true); return; }
       if (res && res.code === 'LOGIN') { setBtnBusy(btn, false); showLogin(res.message, false); return; }
       if (!res || !res.ok) { $('loginErr').textContent = (res && res.message) || 'تعذر الدخول'; $('loginPw').select(); return; }
@@ -1381,11 +1414,14 @@
 
   /* ── تصدير Excel منسّق (ملفين: ملخص + تفاصيل) ── */
   const EXCELJS_URL = 'https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js';
+  const EXCELJS_SRI = 'sha384-Pqp51FUN2/qzfxZxBCtF0stpc9ONI6MYZpVqmo8m20SoaQCzf+arZvACkLkirlPz';
   let excelP = null;
   const loadExcel = () => excelP || (excelP = new Promise((res, rej) => {
     if (window.ExcelJS) { res(window.ExcelJS); return; }
     const s = document.createElement('script');
     s.src = EXCELJS_URL;
+    s.integrity = EXCELJS_SRI;
+    s.crossOrigin = 'anonymous';
     s.onload = () => (window.ExcelJS ? res(window.ExcelJS) : rej(new Error('ExcelJS')));
     s.onerror = () => { excelP = null; rej(new Error('ExcelJS')); };
     document.head.append(s);
@@ -1736,6 +1772,7 @@
   $('empSearch').addEventListener('input', (e) => { state.empQ = e.target.value; renderEmployees(); });
   $('addEmpBtn').addEventListener('click', () => employeeForm(null));
   $('importBtn').addEventListener('click', importForm);
+  if (SUPA) $('pinsBtn').classList.remove('hidden');
 
   function renderEmployees() {
     const wrap = $('empTableWrap');
@@ -1764,17 +1801,113 @@
         h('td', { 'data-label': 'الاسم', class: 'cell-name', text: e.name }),
         h('td', { 'data-label': 'القسم', text: e.dept || '—' }),
         h('td', { 'data-label': 'الحالة' }, h('div', { style: 'display:flex; gap:8px; align-items:center' }, h('label', { class: 'switch' }, sw, h('span')), h('span', { class: 'pill ' + (e.active !== false ? 'approved' : 'off'), text: e.active !== false ? 'نشط' : 'موقوف' }))),
+        SUPA ? h('td', { 'data-label': 'الرمز السري' }, pinCell(e)) : null,
         h('td', { class: 'no-label' }, h('div', { class: 'row-actions' },
+          SUPA ? h('button', { class: 'mini', type: 'button', title: 'الرمز السري', 'aria-label': 'الرمز السري لـ ' + e.name, html: ICON.key, onclick: () => pinForm(e) }) : null,
           h('button', { class: 'mini', type: 'button', title: 'تعديل', 'aria-label': 'تعديل ' + e.name, html: ICON.edit, onclick: () => employeeForm(e) }),
           h('button', { class: 'mini del', type: 'button', title: 'حذف', 'aria-label': 'حذف ' + e.name, html: ICON.del, onclick: () => deleteEmployee(e) })))
       ));
     });
     const active = all.filter((e) => e.active !== false).length;
     wrap.append(
-      h('table', { class: 'rtable' }, h('thead', null, h('tr', null, ['الرقم الوظيفي', 'الاسم', 'القسم', 'الحالة', ''].map((t) => h('th', { text: t })))), tbody),
-      h('div', { class: 'table-foot', text: all.length + ' موظف · ' + active + ' نشط' + (q ? ' · عرض ' + list.length : '') })
+      h('table', { class: 'rtable' }, h('thead', null, h('tr', null, ['الرقم الوظيفي', 'الاسم', 'القسم', 'الحالة'].concat(SUPA ? ['الرمز السري'] : [], ['']).map((t) => h('th', { text: t })))), tbody),
+      h('div', { class: 'table-foot', text: all.length + ' موظف · ' + active + ' نشط'
+        + (SUPA ? ' · ' + all.filter((e) => !e.hasPin).length + ' بدون رمز سري' : '') + (q ? ' · عرض ' + list.length : '') })
     );
   }
+
+  /* ── الرموز السرية للموظفين ── */
+  function pinCell(e) {
+    if (e.lockedUntil) {
+      return h('div', { style: 'display:flex; gap:6px; align-items:center; flex-wrap:wrap' },
+        h('span', { class: 'pill rejected', text: 'مقفل حتى ' + fmtTime(e.lockedUntil) }),
+        h('button', { class: 'btn ghost', type: 'button', style: 'padding:4px 10px; font-size:12.5px', text: 'فك القفل', onclick: async (ev) => {
+          ev.currentTarget.disabled = true;
+          try { await api('adminUnlockEmployee', e.jobNo); toast('تم فك قفل ' + e.name); await loadEmployees(); }
+          catch (err) { toast(err.message, true); ev.currentTarget.disabled = false; }
+        } }));
+    }
+    return e.hasPin ? h('span', { class: 'pill approved', text: 'مضبوط' }) : h('span', { class: 'pill new', text: 'بدون رمز' });
+  }
+
+  const weakPin = (p) => /^(\d)\1{5}$/.test(p) || '01234567890'.includes(p) || '09876543210'.includes(p);
+  const randomPin = () => {
+    for (;;) {
+      const a = new Uint32Array(1); crypto.getRandomValues(a);
+      const p = String(a[0] % 1000000).padStart(6, '0');
+      if (!weakPin(p)) return p;
+    }
+  };
+
+  function pinForm(e) {
+    openModal((m, close) => {
+      const inp = h('input', { class: 'input ltr pin-input', inputmode: 'numeric', maxlength: '6', autocomplete: 'off', placeholder: '••••••', 'aria-label': 'الرمز السري' });
+      inp.addEventListener('input', () => { inp.value = toDigits(inp.value).replace(/\D/g, '').slice(0, 6); });
+      const err = h('div', { class: 'err-msg', role: 'alert' });
+      const saveBtn = h('button', { class: 'btn', type: 'submit', text: 'حفظ الرمز' });
+      const body = h('div');
+      const form = h('form', { autocomplete: 'off' },
+        h('div', { class: 'field' }, h('label', { text: 'رمز من 6 أرقام' }), inp),
+        h('button', { class: 'btn ghost', type: 'button', text: 'توليد رمز عشوائي', style: 'margin-bottom:6px', onclick: () => { inp.value = randomPin(); err.textContent = ''; } }),
+        err,
+        h('div', { class: 'modal-actions' }, h('button', { class: 'btn ghost', type: 'button', text: 'إلغاء', onclick: close }), saveBtn));
+      form.addEventListener('submit', async (ev) => {
+        ev.preventDefault();
+        const pin = inp.value;
+        if (!/^\d{6}$/.test(pin)) { err.textContent = 'الرمز لازم يكون 6 أرقام'; inp.focus(); return; }
+        if (weakPin(pin)) { err.textContent = 'الرمز سهل التخمين (متكرر أو متسلسل) — اختر رمز ثاني'; inp.focus(); return; }
+        setBtnBusy(saveBtn, true);
+        try {
+          await api('adminSetPin', e.jobNo, pin);
+          body.textContent = '';
+          const copyBtn = h('button', { class: 'btn ghost', type: 'button', text: 'نسخ', onclick: (x) => copyText(pin, x.currentTarget) });
+          body.append(
+            h('p', { class: 'desc', text: 'أعطِ هذا الرمز لـ ' + e.name + ' بطريقة خاصة. ما راح يظهر مرة ثانية، وكل جلساته المفتوحة انتهت.' }),
+            h('div', { class: 'pin-big', text: pin }),
+            h('div', { class: 'modal-actions' }, copyBtn, h('button', { class: 'btn', type: 'button', text: 'تم', onclick: close })));
+          loadEmployees();
+        } catch (ex) { err.textContent = ex.message; }
+        finally { setBtnBusy(saveBtn, false); }
+      });
+      const revokeBtn = h('button', { class: 'btn danger-ghost', type: 'button', text: 'تسجيل خروجه من كل الأجهزة', onclick: async (ev) => {
+        const b = ev.currentTarget; b.disabled = true;
+        try { const r = await api('adminRevokeSessions', e.jobNo); toast('تم إنهاء ' + (r.count || 0) + ' جلسة'); }
+        catch (ex) { toast(ex.message, true); }
+        finally { b.disabled = false; }
+      } });
+      body.append(
+        h('p', { class: 'desc', text: (e.hasPin ? 'الرمز الحالي مضبوط ومشفّر (ما نقدر نعرضه). تعيين رمز جديد يلغي القديم ويخرجه من كل الأجهزة.' : 'هذا الموظف ما عنده رمز سري، فما يقدر يدخل للحين.') }),
+        form, h('div', { style: 'margin-top:14px; padding-top:12px; border-top:1px solid var(--line)' }, revokeBtn));
+      m.append(h('h3', { text: 'الرمز السري — ' + e.name + ' (' + e.jobNo + ')' }), body);
+    });
+  }
+
+  $('pinsBtn').addEventListener('click', async () => {
+    const missing = (state.employees || []).filter((e) => !e.hasPin && e.active !== false).length;
+    if (!missing) { toast('كل الموظفين النشطين عندهم رمز سري ✓'); return; }
+    if (!(await confirmBox('إنشاء رموز سرية لـ ' + missing + ' موظف؟',
+      'راح ينشأ رمز عشوائي من 6 أرقام لكل موظف نشط ما عنده رمز. الرموز تظهر مرة وحدة فقط — انسخها ووزّعها على الموظفين.', 'إنشاء الرموز'))) return;
+    const btn = $('pinsBtn');
+    setBtnBusy(btn, true, 'جاري الإنشاء…');
+    try {
+      const res = await api('adminGeneratePins');
+      const pins = res.pins || [];
+      const text = pins.map((x) => x.jobNo + '\t' + x.name + '\t' + x.pin).join('\n');
+      openModal((m, close) => {
+        const copyBtn = h('button', { class: 'btn ghost', type: 'button', text: 'نسخ الكل', onclick: (x) => copyText('الرقم الوظيفي\tالاسم\tالرمز السري\n' + text, x.currentTarget) });
+        m.append(
+          h('h3', { text: 'الرموز السرية الجديدة (' + pins.length + ')' }),
+          h('p', { class: 'desc', text: '⚠️ هذي الرموز ما راح تظهر مرة ثانية. انسخها الحين ووزّع كل رمز على صاحبه بشكل خاص.' }),
+          h('div', { style: 'max-height:50vh; overflow:auto' },
+            h('table', { class: 'pins-table' },
+              h('thead', null, h('tr', null, ['الرقم', 'الاسم', 'الرمز السري'].map((t) => h('th', { text: t, style: 'text-align:right' })))),
+              h('tbody', null, pins.map((x) => h('tr', null, h('td', { class: 'num', text: x.jobNo }), h('td', { text: x.name }), h('td', null, h('span', { class: 'mono', text: x.pin }))))))),
+          h('div', { class: 'modal-actions' }, copyBtn, h('button', { class: 'btn', type: 'button', text: 'تم', onclick: close })));
+      });
+      loadEmployees();
+    } catch (err) { toast(err.message, true); }
+    finally { setBtnBusy(btn, false); }
+  });
 
   function employeeForm(emp) {
     openModal((m, close) => {
@@ -1810,7 +1943,7 @@
         } catch (ex) { err.textContent = ex.message; }
         finally { setBtnBusy(saveBtn, false); }
       });
-      m.append(h('h3', { text: emp ? 'تعديل موظف' : 'إضافة موظف' }), h('p', { class: 'desc', text: 'التغيير يطبّق على صفحة الموظفين فوراً.' }), form);
+      m.append(h('h3', { text: emp ? 'تعديل موظف' : 'إضافة موظف' }), h('p', { class: 'desc', text: 'التغيير يطبّق على صفحة الموظفين فوراً.' + (SUPA && !emp ? ' بعد الإضافة اضغط 🔑 عشان تعطيه رمز سري.' : '') + '' }), form);
     });
   }
 

@@ -3,6 +3,8 @@
 <head>
 <base target="_top">
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; connect-src 'self' https://*.supabase.co wss://*.supabase.co https://script.google.com https://script.googleusercontent.com; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>رفع الفواتير</title>
 <link rel="icon" type="image/png" sizes="32x32" href="favicon.png">
@@ -62,6 +64,16 @@
   .pin.ok input{border-color:var(--brand); background:var(--brand-soft); opacity:1}
   .lookup-status{min-height:22px; text-align:center; margin-top:12px; font-size:13.5px; color:var(--muted); display:flex; justify-content:center; align-items:center; gap:8px}
   .lookup-status.err{color:var(--danger)}
+  /* ── الرمز السري: 6 خانات ── */
+  .pin.code{gap:8px}
+  .pin.code input{width:48px; height:58px; font-size:24px}
+  .stage{animation:enter .35s var(--ease) both}
+  .stage-top{display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:14px; padding:10px 12px; border-radius:12px; background:var(--brand-soft); border:1px solid #cfe5dc; font-size:13.5px}
+  .stage-top b{font-variant-numeric:tabular-nums; direction:ltr; unicode-bidi:isolate}
+  .reveal{display:flex; justify-content:center; margin-top:10px}
+  .reveal button{background:none; border:0; color:var(--muted); font-size:12.5px; cursor:pointer; padding:4px 8px; border-radius:8px}
+  .reveal button:hover{background:#efede6}
+  .help{font-size:12px; color:var(--muted); text-align:center; margin-top:10px}
 
   /* ── بطاقة الموظف ── */
   .emp{display:flex; align-items:center; gap:14px; padding:14px; border-radius:14px; background:var(--brand-soft); border:1px solid #cfe5dc; margin-bottom:20px}
@@ -164,7 +176,7 @@
   @keyframes draw{to{stroke-dashoffset:0}}
   @keyframes fall{to{transform:translate(var(--x),105vh) rotate(var(--r)); opacity:0}}
 
-  @media (max-width:380px){ .pin input{width:54px; height:60px; font-size:24px} .row{grid-template-columns:1fr} }
+  @media (max-width:380px){ .pin input{width:54px; height:60px; font-size:24px} .pin.code input{width:40px; height:52px; font-size:20px} .pin.code{gap:6px} .row{grid-template-columns:1fr} }
   @media (prefers-reduced-motion:reduce){ *,*::before,*::after{animation-duration:.01ms !important; animation-delay:0s !important; transition-duration:.01ms !important} }
 </style>
 </head>
@@ -183,14 +195,34 @@
   <main class="card">
     <!-- الخطوة 1: الرقم الوظيفي -->
     <section id="stepId" class="step">
-      <label class="lbl" id="pinLbl">أدخل رقمك الوظيفي</label>
-      <div class="pin" id="pin" role="group" aria-labelledby="pinLbl">
-        <input inputmode="numeric" autocomplete="off" maxlength="1" aria-label="الرقم 1">
-        <input inputmode="numeric" autocomplete="off" maxlength="1" aria-label="الرقم 2">
-        <input inputmode="numeric" autocomplete="off" maxlength="1" aria-label="الرقم 3">
-        <input inputmode="numeric" autocomplete="off" maxlength="1" aria-label="الرقم 4">
+      <div id="jobStage" class="stage">
+        <label class="lbl" id="pinLbl">أدخل رقمك الوظيفي</label>
+        <div class="pin" id="pin" role="group" aria-labelledby="pinLbl">
+          <input inputmode="numeric" autocomplete="off" maxlength="1" aria-label="الرقم 1">
+          <input inputmode="numeric" autocomplete="off" maxlength="1" aria-label="الرقم 2">
+          <input inputmode="numeric" autocomplete="off" maxlength="1" aria-label="الرقم 3">
+          <input inputmode="numeric" autocomplete="off" maxlength="1" aria-label="الرقم 4">
+        </div>
+      </div>
+      <!-- الرمز السري (يظهر بعد الرقم الوظيفي) -->
+      <div id="codeStage" class="stage hidden">
+        <div class="stage-top">
+          <span>الرقم الوظيفي: <b id="jobShow"></b></span>
+          <button class="linkbtn" id="backToJob" type="button">تغيير</button>
+        </div>
+        <label class="lbl" id="codeLbl">أدخل رمزك السري</label>
+        <div class="pin code" id="code" role="group" aria-labelledby="codeLbl">
+          <input type="password" inputmode="numeric" autocomplete="off" maxlength="1" aria-label="الرمز 1">
+          <input type="password" inputmode="numeric" autocomplete="off" maxlength="1" aria-label="الرمز 2">
+          <input type="password" inputmode="numeric" autocomplete="off" maxlength="1" aria-label="الرمز 3">
+          <input type="password" inputmode="numeric" autocomplete="off" maxlength="1" aria-label="الرمز 4">
+          <input type="password" inputmode="numeric" autocomplete="off" maxlength="1" aria-label="الرمز 5">
+          <input type="password" inputmode="numeric" autocomplete="off" maxlength="1" aria-label="الرمز 6">
+        </div>
+        <div class="reveal"><button type="button" id="revealBtn" aria-pressed="false">إظهار الرمز</button></div>
       </div>
       <div class="lookup-status" id="lookupStatus" aria-live="polite">4 أرقام</div>
+      <div class="help hidden" id="codeHelp">نسيت رمزك؟ تواصل مع الإدارة لإعادة تعيينه</div>
     </section>
 
     <!-- الخطوة 2: الفاتورة -->
@@ -284,6 +316,7 @@
     const KEY_ = String(window.SUPABASE_KEY || '').trim();
     const enabled = /^https:\/\/[a-z0-9-]+\.supabase\.co$/i.test(URL_) && KEY_.length > 20;
     const LIB = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.js';
+    const LIB_SRI = 'sha384-TcHRA3zBbn+Lexh5n+Oil4guNPOS3rjNDpGRAN46u/s/mB2IZ50ceC6TYDU2yvgK';   // بصمة الملف: المتصفح يرفض أي نسخة معدّلة
     const BUCKET = 'invoices', TZ = 'Asia/Riyadh';
     const STATUSES = { new: 'جديدة', approved: 'معتمدة', rejected: 'مرفوضة' };
 
@@ -296,6 +329,8 @@
       if (window.supabase && window.supabase.createClient) { make(); return; }
       const s = document.createElement('script');
       s.src = LIB;
+      s.integrity = LIB_SRI;
+      s.crossOrigin = 'anonymous';
       s.onload = make;
       s.onerror = () => { clientP = null; rej(new Error('تعذر الاتصال بالإنترنت — حاول مرة ثانية')); };
       document.head.appendChild(s);
@@ -372,6 +407,8 @@
       /* ── صفحة الموظفين ── */
       lookupEmployee: safe((jobNo, cid) => rpc('lookup_employee', { p_job_no: String(jobNo || ''), p_cid: String(cid || '') })),
       resumeSession: safe((token) => rpc('resume_session', { p_token: String(token || '') })),
+      employeeLogin: safe((jobNo, pin, cid) => rpc('employee_login', { p_job_no: String(jobNo || ''), p_pin: String(pin || ''), p_cid: String(cid || '') })),
+      endSession: safe((token) => rpc('end_session', { p_token: String(token || '') })),
       submitInvoice: safe(async (p) => {
         p = p || {};
         let key = null, fname = '';
@@ -920,12 +957,11 @@
     });
   }
 
-  /* ───────── الخطوة 1: خانات الرقم الوظيفي ───────── */
-  var pin = $('pin');
-  var boxes = Array.prototype.slice.call(pin.querySelectorAll('input'));
+  /* ───────── الخطوة 1: الرقم الوظيفي ثم الرمز السري ───────── */
+  // Supabase يطلب رمز سري؛ الأوضاع الاحتياطية (Apps Script / المحلي) تكتفي بالرقم الوظيفي
+  var NEEDS_PIN = !IS_GAS && SupabaseServer.enabled;
   var lookupSeq = 0;
-
-  function pinValue() { return boxes.map(function (b) { return b.value; }).join(''); }
+  var currentJob = '';
 
   // نص فقط (بدون innerHTML) — آمن حتى لو تغيّرت رسائل الخادم
   function setPinStatus(msg, err, loading) {
@@ -935,75 +971,130 @@
     s.appendChild(document.createTextNode(msg));
     s.className = 'lookup-status' + (err ? ' err' : '');
   }
-  function setPinEnabled(on) { boxes.forEach(function (b) { b.disabled = !on; }); }
-  function resetPin() {
-    boxes.forEach(function (b) { b.value = ''; b.classList.remove('filled'); });
-    setPinEnabled(true);
-    pin.classList.remove('error', 'ok');
-    setPinStatus('4 أرقام');
-    boxes[0].focus();
-  }
-  function fillFrom(start, str) {
-    var d = toDigits(str).replace(/\D/g, '').split('');
-    for (var i = start; i < boxes.length && d.length; i++) { boxes[i].value = d.shift(); boxes[i].classList.add('filled'); }
-    var next = boxes.find(function (b) { return !b.value; });
-    (next || boxes[boxes.length - 1]).focus();
-    checkComplete();
+
+  // مجموعة خانات أرقام (4 للرقم الوظيفي، 6 للرمز السري)
+  function digitBoxes(group, onComplete) {
+    var boxes = Array.prototype.slice.call(group.querySelectorAll('input'));
+    var api = {
+      el: group,
+      boxes: boxes,
+      value: function () { return boxes.map(function (b) { return b.value; }).join(''); },
+      enable: function (on) { boxes.forEach(function (b) { b.disabled = !on; }); },
+      clear: function () {
+        boxes.forEach(function (b) { b.value = ''; b.classList.remove('filled'); });
+        group.classList.remove('error', 'ok');
+      },
+      error: function () {
+        api.enable(true);
+        group.classList.add('error', 'shake');
+        vibrate([30, 40, 30]);
+        setTimeout(function () {
+          group.classList.remove('shake');
+          boxes.forEach(function (b) { b.value = ''; b.classList.remove('filled'); });
+          boxes[0].focus();
+        }, 450);
+      }
+    };
+    function check() { if (api.value().length === boxes.length) onComplete(api.value()); }
+    function fillFrom(start, str) {
+      var d = toDigits(str).replace(/\D/g, '').split('');
+      for (var i = start; i < boxes.length && d.length; i++) { boxes[i].value = d.shift(); boxes[i].classList.add('filled'); }
+      var next = boxes.find(function (b) { return !b.value; });
+      (next || boxes[boxes.length - 1]).focus();
+      check();
+    }
+    boxes.forEach(function (box, i) {
+      box.addEventListener('input', function () {
+        var v = toDigits(box.value).replace(/\D/g, '');
+        if (v.length > 1) { box.value = ''; fillFrom(i, v); return; }
+        box.value = v;
+        box.classList.toggle('filled', !!v);
+        group.classList.remove('error');
+        if (v && i < boxes.length - 1) boxes[i + 1].focus();
+        check();
+      });
+      box.addEventListener('keydown', function (e) {
+        if (e.key === 'Backspace' && !box.value && i > 0) { boxes[i - 1].value = ''; boxes[i - 1].classList.remove('filled'); boxes[i - 1].focus(); e.preventDefault(); }
+        // الخانات مرتبة من اليسار لليمين (LTR): السهم اليمين = التالي، السهم اليسار = السابق
+        if (e.key === 'ArrowRight' && i < boxes.length - 1) { boxes[i + 1].focus(); e.preventDefault(); }
+        if (e.key === 'ArrowLeft' && i > 0) { boxes[i - 1].focus(); e.preventDefault(); }
+      });
+      box.addEventListener('paste', function (e) {
+        e.preventDefault();
+        fillFrom(i, (e.clipboardData || window.clipboardData).getData('text'));
+      });
+      box.addEventListener('focus', function () { box.select(); });
+    });
+    return api;
   }
 
-  boxes.forEach(function (box, i) {
-    box.addEventListener('input', function () {
-      var v = toDigits(box.value).replace(/\D/g, '');
-      if (v.length > 1) { box.value = ''; fillFrom(i, v); return; }
-      box.value = v;
-      box.classList.toggle('filled', !!v);
-      pin.classList.remove('error');
-      if (v && i < boxes.length - 1) boxes[i + 1].focus();
-      checkComplete();
-    });
-    box.addEventListener('keydown', function (e) {
-      if (e.key === 'Backspace' && !box.value && i > 0) { boxes[i - 1].value = ''; boxes[i - 1].classList.remove('filled'); boxes[i - 1].focus(); e.preventDefault(); }
-      // الخانات مرتبة من اليسار لليمين (LTR): السهم اليمين = التالي، السهم اليسار = السابق
-      if (e.key === 'ArrowRight' && i < boxes.length - 1) { boxes[i + 1].focus(); e.preventDefault(); }
-      if (e.key === 'ArrowLeft' && i > 0) { boxes[i - 1].focus(); e.preventDefault(); }
-    });
-    box.addEventListener('paste', function (e) {
-      e.preventDefault();
-      fillFrom(i, (e.clipboardData || window.clipboardData).getData('text'));
-    });
-    box.addEventListener('focus', function () { box.select(); });
-  });
+  var jobBoxes = digitBoxes($('pin'), onJobComplete);
+  var codeBoxes = digitBoxes($('code'), onCodeComplete);
 
-  function checkComplete() {
-    var v = pinValue();
-    if (v.length !== 4) return;
+  function showJobStage(msg, err) {
+    lookupSeq++;
+    $('codeStage').classList.add('hidden');
+    $('codeHelp').classList.add('hidden');
+    $('jobStage').classList.remove('hidden');
+    restartAnim($('jobStage'));
+    jobBoxes.clear(); codeBoxes.clear();
+    jobBoxes.enable(true); codeBoxes.enable(true);
+    setPinStatus(msg || '4 أرقام', !!err);
+    jobBoxes.boxes[0].focus();
+  }
+
+  function showCodeStage() {
+    $('jobShow').textContent = currentJob;
+    $('jobStage').classList.add('hidden');
+    $('codeStage').classList.remove('hidden');
+    $('codeHelp').classList.remove('hidden');
+    restartAnim($('codeStage'));
+    codeBoxes.clear(); codeBoxes.enable(true);
+    setPinStatus('6 أرقام');
+    codeBoxes.boxes[0].focus();
+  }
+
+  function onJobComplete(v) {
+    currentJob = v;
+    // ما نسأل الخادم قبل الرمز ← ما ينكشف إذا الرقم الوظيفي موجود أو لا
+    if (NEEDS_PIN) { showCodeStage(); return; }
+    login(v, '', jobBoxes);
+  }
+
+  function onCodeComplete(pinCode) { login(currentJob, pinCode, codeBoxes); }
+
+  function login(jobNo, pinCode, group) {
     var my = ++lookupSeq;
-    setPinEnabled(false);
+    group.enable(false);
     setPinStatus('جاري التحقق…', false, true);
-    call('lookupEmployee', v, clientId()).then(function (res) {
+    var req = NEEDS_PIN ? call('employeeLogin', jobNo, pinCode, clientId()) : call('lookupEmployee', jobNo, clientId());
+    req.then(function (res) {
       if (my !== lookupSeq) return;
       if (res && res.ok) {
-        pin.classList.add('ok');
+        group.el.classList.add('ok');
         setPinStatus('✓');
         vibrate(15);
         setTimeout(function () { enterInvoiceStep(res); }, 280);
-      } else {
-        pinError((res && res.message) || 'رقم غير صحيح');
+        return;
       }
-    }).catch(function () { if (my === lookupSeq) pinError('تعذر الاتصال، حاول مرة ثانية'); });
+      setPinStatus((res && res.message) || 'بيانات غير صحيحة', true);
+      if (res && res.code === 'UPGRADE') setTimeout(function () { location.reload(); }, 1500);
+      group.error();
+    }).catch(function () {
+      if (my !== lookupSeq) return;
+      setPinStatus('تعذر الاتصال، حاول مرة ثانية', true);
+      group.error();
+    });
   }
 
-  function pinError(msg) {
-    setPinEnabled(true);
-    pin.classList.add('error', 'shake');
-    vibrate([30, 40, 30]);
-    setPinStatus(msg, true);
-    setTimeout(function () {
-      pin.classList.remove('shake');
-      boxes.forEach(function (b) { b.value = ''; b.classList.remove('filled'); });
-      boxes[0].focus();
-    }, 450);
-  }
+  $('backToJob').addEventListener('click', function () { showJobStage(); });
+
+  $('revealBtn').addEventListener('click', function () {
+    var on = this.getAttribute('aria-pressed') !== 'true';
+    this.setAttribute('aria-pressed', String(on));
+    this.textContent = on ? 'إخفاء الرمز' : 'إظهار الرمز';
+    codeBoxes.boxes.forEach(function (b) { b.type = on ? 'text' : 'password'; });
+  });
 
   /* ───────── الخطوة 2: الفاتورة ───────── */
   function enterInvoiceStep(emp) {
@@ -1017,12 +1108,13 @@
   }
 
   function backToId(msg) {
+    var tok = state.emp && state.emp.token;
+    if (tok && NEEDS_PIN) call('endSession', tok).catch(function () {});   // إنهاء الجلسة فعلياً في الخادم
     state.emp = null;
     dropSession();
     clearForm();
     show('stepId');
-    resetPin();
-    if (msg) setPinStatus(msg, true);
+    showJobStage(msg, !!msg);
   }
 
   $('changeEmp').addEventListener('click', function () { backToId(); });
@@ -1250,14 +1342,14 @@
   /* ───────── بدء: استعادة الجلسة بعد التحقق منها في الخادم ───────── */
   var saved = loadSession();
   if (saved && saved.token) {
-    setPinEnabled(false);
+    jobBoxes.enable(false);
     setPinStatus('جاري استعادة الجلسة…', false, true);
     call('resumeSession', saved.token).then(function (res) {
       if (res && res.ok) { enterInvoiceStep(res); return; }
       backToId(res && res.message);
     }).catch(function () { backToId(); });
   } else {
-    boxes[0].focus();
+    jobBoxes.boxes[0].focus();
   }
 })();
 </script>
