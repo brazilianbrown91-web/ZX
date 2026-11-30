@@ -1,0 +1,1354 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<base target="_top">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>إدارة الفواتير</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#f4f2ec; --surface:#ffffff; --surface-2:#fbfaf7; --ink:#14201c; --muted:#5f6b66; --line:#e3e0d6;
+    --brand:#0f5c4a; --brand-2:#13785f; --brand-soft:#e6f2ee;
+    --danger:#b42318; --danger-soft:#fdecea; --warn:#8a5a00; --warn-soft:#fdf3dc;
+    --radius:16px; --shadow:0 1px 2px rgba(20,32,28,.05), 0 12px 32px -12px rgba(20,32,28,.18);
+    --ease:cubic-bezier(.2,.8,.2,1);
+    --font:"IBM Plex Sans Arabic",system-ui,sans-serif;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0}
+  body{font-family:var(--font); color:var(--ink); background:var(--bg); min-height:100vh; -webkit-font-smoothing:antialiased;
+    background-image:radial-gradient(1200px 500px at 100% -10%, #dcebe5 0%, transparent 60%); font-size:14.5px}
+  button, input, select, textarea{font-family:inherit; font-size:inherit; color:inherit}
+  .hidden{display:none !important}
+  .wrap{max-width:1120px; margin:0 auto; padding:clamp(16px,3vw,32px) 16px 48px}
+
+  /* ── رأس الصفحة ── */
+  .top{display:flex; align-items:center; gap:12px; margin-bottom:18px; flex-wrap:wrap}
+  .logo{width:42px; height:42px; border-radius:12px; background:var(--brand); display:grid; place-items:center; color:#fff; flex:none}
+  .top h1{font-size:20px; margin:0; font-weight:700}
+  .top p{margin:2px 0 0; color:var(--muted); font-size:13px}
+  .top .sp{flex:1}
+  .top-actions{display:flex; gap:8px}
+
+  /* ── أزرار وحقول ── */
+  .btn{display:inline-flex; align-items:center; justify-content:center; gap:7px; border:0; border-radius:10px; padding:9px 14px; font-weight:600; cursor:pointer;
+    background:var(--brand); color:#fff; transition:background .2s, transform .12s var(--ease); white-space:nowrap}
+  .btn:hover{background:var(--brand-2)}
+  .btn:active{transform:scale(.98)}
+  .btn:disabled{background:#9db5ad; cursor:not-allowed}
+  .btn.ghost{background:var(--surface); color:var(--brand); border:1.5px solid #cfe5dc}
+  .btn.ghost:hover{background:var(--brand-soft)}
+  .btn.danger{background:var(--danger)}
+  .btn.danger:hover{background:#912018}
+  .btn.danger-ghost{background:var(--surface); color:var(--danger); border:1.5px solid #f3c9c4}
+  .btn.danger-ghost:hover{background:var(--danger-soft)}
+  .btn.block{width:100%; padding:13px}
+  .btn svg{flex:none}
+  .icon-btn{width:38px; height:38px; padding:0}
+
+  .input, select.input, textarea.input{width:100%; border:1.5px solid var(--line); border-radius:10px; background:var(--surface-2); padding:9px 12px; transition:border-color .2s, box-shadow .2s, background .2s}
+  .input:focus{outline:none; border-color:var(--brand); background:#fff; box-shadow:0 0 0 4px var(--brand-soft)}
+  textarea.input{resize:vertical; min-height:90px; line-height:1.6}
+  .field{margin-bottom:14px}
+  .field label{display:block; font-size:13px; font-weight:600; margin-bottom:6px}
+  .field small{color:var(--muted); font-weight:400}
+  .check-row{display:flex; align-items:center; gap:8px; font-weight:600; cursor:pointer}
+  .check-row input{width:18px; height:18px; accent-color:var(--brand)}
+  .ltr{direction:ltr; text-align:right}
+  .err-msg{color:var(--danger); font-size:13px; min-height:20px; margin-top:8px}
+
+  .card{background:var(--surface); border:1px solid var(--line); border-radius:var(--radius); box-shadow:var(--shadow); padding:20px}
+  .card h3{margin:0 0 4px; font-size:16px}
+  .card .sub{margin:0 0 16px; color:var(--muted); font-size:13px}
+
+  /* ── تسجيل الدخول ── */
+  .login{max-width:380px; margin:8vh auto 0; animation:enter .45s var(--ease) both}
+  .login .logo{margin:0 auto 14px; width:52px; height:52px; border-radius:14px}
+  .login h2{text-align:center; margin:0 0 4px; font-size:20px}
+  .login p{text-align:center; margin:0 0 20px; color:var(--muted); font-size:13.5px}
+
+  /* ── تبويبات ── */
+  .tabs{display:inline-flex; background:#efede6; border-radius:12px; padding:4px; gap:2px; margin-bottom:16px; max-width:100%; overflow-x:auto}
+  .tabs button{border:0; background:none; padding:8px 16px; border-radius:9px; font-weight:600; color:var(--muted); cursor:pointer; display:flex; gap:7px; align-items:center; white-space:nowrap}
+  .tabs button[aria-selected="true"]{background:#fff; color:var(--ink); box-shadow:0 1px 3px rgba(0,0,0,.08)}
+  .badge-dot{min-width:18px; height:18px; padding:0 5px; border-radius:9px; background:var(--danger); color:#fff; font-size:11px; display:inline-grid; place-items:center}
+
+  /* ── شريط الأدوات ── */
+  .toolbar{display:flex; flex-wrap:wrap; gap:8px; margin-bottom:14px; align-items:center}
+  .toolbar .grow{flex:1 1 220px; min-width:0}
+  .toolbar select.input{width:auto; min-width:140px}
+  .search{position:relative}
+  .search svg{position:absolute; right:11px; top:50%; transform:translateY(-50%); color:var(--muted); pointer-events:none}
+  .search .input{padding-right:36px}
+
+  /* ── إحصائيات ── */
+  .stats{display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px; margin-bottom:14px}
+  .stat{background:var(--surface); border:1px solid var(--line); border-radius:14px; padding:14px 16px}
+  .stat .k{font-size:12.5px; color:var(--muted); font-weight:600}
+  .stat .v{font-size:24px; font-weight:700; margin-top:2px; font-variant-numeric:tabular-nums}
+  .stat.warn .v{color:var(--warn)}
+  .stat.ok .v{color:var(--brand)}
+
+  /* ── جدول ── */
+  .table-card{padding:0; overflow:hidden}
+  table{width:100%; border-collapse:collapse}
+  th{font-size:12.5px; color:var(--muted); font-weight:600; text-align:right; padding:11px 14px; background:var(--surface-2); border-bottom:1px solid var(--line); white-space:nowrap}
+  td{padding:11px 14px; border-bottom:1px solid var(--line); vertical-align:middle}
+  tbody tr:last-child td{border-bottom:0}
+  tbody tr.clickable{cursor:pointer; transition:background .15s}
+  tbody tr.clickable:hover, tbody tr.clickable:focus-visible{background:#f7f6f1; outline:none}
+  .mono{font-family:ui-monospace,Menlo,monospace; direction:ltr; unicode-bidi:isolate; font-size:13px}
+  .num{font-variant-numeric:tabular-nums; direction:ltr; unicode-bidi:isolate}
+  .muted{color:var(--muted)}
+  .cell-name{font-weight:600}
+  .cell-sub{font-size:12px; color:var(--muted)}
+  .table-foot{padding:10px 14px; font-size:12.5px; color:var(--muted); border-top:1px solid var(--line); background:var(--surface-2)}
+  .empty{padding:48px 16px; text-align:center; color:var(--muted)}
+  .empty svg{color:#c9c4b5; margin-bottom:8px}
+
+  .pill{display:inline-flex; align-items:center; gap:5px; font-size:12px; font-weight:600; padding:3px 10px; border-radius:20px; white-space:nowrap}
+  .pill::before{content:""; width:6px; height:6px; border-radius:50%; background:currentColor}
+  .pill.new{background:var(--warn-soft); color:var(--warn)}
+  .pill.approved{background:var(--brand-soft); color:var(--brand)}
+  .pill.rejected{background:var(--danger-soft); color:var(--danger)}
+  .pill.off{background:#efede6; color:var(--muted)}
+  .tag{font-size:12px; padding:2px 8px; border-radius:6px; background:#efede6; color:var(--muted); white-space:nowrap}
+
+  /* مفتاح تشغيل */
+  .switch{position:relative; width:40px; height:23px; flex:none; display:inline-block}
+  .switch input{position:absolute; opacity:0; inset:0; margin:0; cursor:pointer; z-index:1}
+  .switch span{position:absolute; inset:0; background:#d5d1c4; border-radius:20px; transition:background .2s}
+  .switch span::after{content:""; position:absolute; top:3px; right:3px; width:17px; height:17px; border-radius:50%; background:#fff; box-shadow:0 1px 2px rgba(0,0,0,.2); transition:transform .25s var(--ease)}
+  .switch input:checked + span{background:var(--brand)}
+  .switch input:checked + span::after{transform:translateX(-17px)}
+  .switch input:focus-visible + span{box-shadow:0 0 0 3px var(--brand-soft)}
+  .row-actions{display:flex; gap:6px; justify-content:flex-end}
+  .mini{width:32px; height:32px; border-radius:8px; border:0; background:#f3f1ea; color:var(--muted); cursor:pointer; display:grid; place-items:center}
+  .mini:hover{background:var(--brand-soft); color:var(--brand)}
+  .mini.del:hover{background:var(--danger-soft); color:var(--danger)}
+
+  /* ── لوحة التفاصيل والنوافذ ── */
+  .overlay{position:fixed; inset:0; background:rgba(20,32,28,.38); z-index:20; display:flex; justify-content:flex-start; animation:fade .2s ease both}
+  .drawer{width:min(520px,100%); height:100%; background:var(--surface); overflow-y:auto; box-shadow:0 0 40px rgba(0,0,0,.2); animation:slide .35s var(--ease) both; display:flex; flex-direction:column}
+  .drawer-head{display:flex; align-items:center; gap:10px; padding:16px 20px; border-bottom:1px solid var(--line); position:sticky; top:0; background:var(--surface); z-index:1}
+  .drawer-head h3{margin:0; font-size:16px; flex:1; min-width:0}
+  .drawer-body{padding:20px; flex:1}
+  .kv{display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px 16px; margin-bottom:18px}
+  .kv .k{font-size:12px; color:var(--muted); font-weight:600}
+  .kv .v{font-weight:600; margin-top:2px; overflow-wrap:anywhere}
+  .section-t{font-size:13px; font-weight:700; margin:18px 0 8px}
+  .textbox{white-space:pre-wrap; background:var(--surface-2); border:1px solid var(--line); border-radius:12px; padding:12px 14px; line-height:1.7; max-height:300px; overflow:auto; overflow-wrap:anywhere}
+  .file-box{display:flex; align-items:center; gap:12px; padding:12px; border:1px solid var(--line); border-radius:12px; background:var(--surface-2)}
+  .file-ic{width:44px; height:44px; border-radius:10px; background:var(--brand-soft); color:var(--brand); display:grid; place-items:center; font-weight:700; font-size:12px; flex:none}
+  .file-box .info{flex:1; min-width:0}
+  .file-box .fname{font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; direction:ltr; text-align:right}
+  .file-actions{display:flex; gap:8px; margin-top:10px; flex-wrap:wrap}
+  .file-actions a{text-decoration:none}
+  .status-seg{display:grid; grid-template-columns:repeat(3,1fr); gap:8px}
+  .status-seg button{border:1.5px solid var(--line); background:var(--surface); border-radius:10px; padding:10px 6px; font-weight:600; cursor:pointer; color:var(--muted); transition:all .2s}
+  .status-seg button:hover{border-color:#c9c4b5}
+  .status-seg button[aria-pressed="true"].new{border-color:var(--warn); background:var(--warn-soft); color:var(--warn)}
+  .status-seg button[aria-pressed="true"].approved{border-color:var(--brand); background:var(--brand-soft); color:var(--brand)}
+  .status-seg button[aria-pressed="true"].rejected{border-color:var(--danger); background:var(--danger-soft); color:var(--danger)}
+  .drawer-foot{padding:14px 20px; border-top:1px solid var(--line); display:flex; gap:8px; justify-content:space-between; position:sticky; bottom:0; background:var(--surface)}
+
+  .modal-wrap{position:fixed; inset:0; background:rgba(20,32,28,.38); z-index:30; display:grid; place-items:center; padding:16px; animation:fade .2s ease both}
+  .modal{width:min(460px,100%); max-height:calc(100vh - 32px); overflow-y:auto; background:var(--surface); border-radius:var(--radius); box-shadow:0 20px 60px rgba(0,0,0,.25); padding:22px; animation:enter .3s var(--ease) both}
+  .modal h3{margin:0 0 6px; font-size:17px}
+  .modal p.desc{margin:0 0 16px; color:var(--muted); font-size:13.5px; line-height:1.6}
+  .modal-actions{display:flex; gap:8px; justify-content:flex-end; margin-top:8px}
+
+  .grid2{display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px}
+  .copy-row{display:flex; gap:8px}
+  .copy-row .input{direction:ltr; font-size:13px}
+  .sec-list{list-style:none; margin:0; padding:0}
+  .sec-list li{padding:10px 0; border-bottom:1px solid var(--line); display:flex; gap:10px; align-items:flex-start}
+  .sec-list li:last-child{border-bottom:0}
+  .sec-list .dot{width:8px; height:8px; border-radius:50%; background:var(--warn); margin-top:7px; flex:none}
+  .sec-list .when{font-size:12px; color:var(--muted)}
+  .note{font-size:12.5px; color:var(--muted); line-height:1.7; margin:0}
+  .result-box{background:var(--surface-2); border:1px solid var(--line); border-radius:10px; padding:10px 12px; font-size:13px; margin-top:10px; line-height:1.7}
+
+  .spin{width:16px; height:16px; border-radius:50%; border:2.5px solid rgba(255,255,255,.4); border-top-color:#fff; animation:rot .7s linear infinite; flex:none}
+  .spin.dark{border-color:#cfe5dc; border-top-color:var(--brand)}
+  .loading{display:flex; gap:10px; align-items:center; justify-content:center; padding:48px; color:var(--muted)}
+
+  .toast{position:fixed; left:50%; bottom:calc(20px + env(safe-area-inset-bottom)); transform:translate(-50%,30px); opacity:0;
+    background:#1d2a26; color:#fff; padding:12px 16px; border-radius:12px; font-size:14px; max-width:calc(100% - 32px);
+    box-shadow:0 10px 30px rgba(0,0,0,.25); transition:opacity .25s, transform .35s var(--ease); z-index:50; pointer-events:none}
+  .toast.show{opacity:1; transform:translate(-50%,0)}
+  .toast.err{background:var(--danger)}
+
+  @keyframes enter{from{opacity:0; transform:translateY(10px)} to{opacity:1; transform:none}}
+  @keyframes fade{from{opacity:0} to{opacity:1}}
+  @keyframes slide{from{transform:translateX(-40px); opacity:0} to{transform:none; opacity:1}}
+  @keyframes rot{to{transform:rotate(360deg)}}
+  .view{animation:enter .35s var(--ease) both}
+
+  /* ── الجوال: الجداول تتحول لبطاقات ── */
+  @media (max-width:760px){
+    .stats{grid-template-columns:repeat(2,minmax(0,1fr))}
+    .grid2{grid-template-columns:1fr}
+    .rtable thead{display:none}
+    .rtable, .rtable tbody, .rtable tr, .rtable td{display:block; width:100%}
+    .rtable tr{padding:12px 14px; border-bottom:1px solid var(--line)}
+    .rtable td{border:0; padding:3px 0; display:flex; justify-content:space-between; gap:12px; align-items:center}
+    .rtable td::before{content:attr(data-label); font-size:12px; color:var(--muted); font-weight:600; flex:none}
+    .rtable td.no-label::before{display:none}
+    .rtable td .cell-sub{display:none}
+    .top-actions .lbl{display:none}
+    .toolbar select.input{flex:1 1 140px}
+  }
+  @media (max-width:420px){ .kv{grid-template-columns:1fr} }
+  @media (prefers-reduced-motion:reduce){ *,*::before,*::after{animation-duration:.01ms !important; animation-delay:0s !important; transition-duration:.01ms !important} }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <!-- ═════════ تسجيل الدخول ═════════ -->
+  <section id="loginView" class="login hidden">
+    <div class="card">
+      <div class="logo" aria-hidden="true"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg></div>
+      <h2>لوحة إدارة الفواتير</h2>
+      <p id="loginSub">للمسؤولين فقط</p>
+      <form id="loginForm" autocomplete="off">
+        <div class="field">
+          <label for="loginPw" id="loginPwLbl">كلمة المرور</label>
+          <input class="input ltr" type="password" id="loginPw" autocomplete="current-password" required>
+        </div>
+        <div class="field hidden" id="loginPw2Field">
+          <label for="loginPw2">تأكيد كلمة المرور</label>
+          <input class="input ltr" type="password" id="loginPw2" autocomplete="new-password">
+        </div>
+        <button class="btn block" type="submit" id="loginBtn">دخول</button>
+        <div class="err-msg" id="loginErr" role="alert"></div>
+      </form>
+    </div>
+  </section>
+
+  <!-- ═════════ التطبيق ═════════ -->
+  <section id="appView" class="hidden">
+    <header class="top">
+      <div class="logo" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2h9l5 5v15H6z"/><path d="M14 2v6h6"/><path d="M9 13h6M9 17h4"/></svg></div>
+      <div>
+        <h1>إدارة الفواتير</h1>
+        <p id="topSub">مراجعة واعتماد فواتير الموظفين</p>
+      </div>
+      <div class="sp"></div>
+      <div class="top-actions">
+        <button class="btn ghost" id="refreshBtn" type="button" title="تحديث"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg><span class="lbl">تحديث</span></button>
+        <button class="btn ghost" id="logoutBtn" type="button" title="خروج"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l-5-5 5-5M11 12h10"/></svg><span class="lbl">خروج</span></button>
+      </div>
+    </header>
+
+    <nav class="tabs" role="tablist" id="tabs">
+      <button type="button" role="tab" data-tab="invoices" aria-selected="true">الفواتير</button>
+      <button type="button" role="tab" data-tab="employees" aria-selected="false">الموظفين</button>
+      <button type="button" role="tab" data-tab="settings" aria-selected="false">الإعدادات والأمان <span class="badge-dot hidden" id="secBadge"></span></button>
+    </nav>
+
+    <!-- ── الفواتير ── -->
+    <div id="tab-invoices" class="view">
+      <div class="toolbar">
+        <select class="input" id="monthSel" aria-label="الشهر"></select>
+        <div class="search grow">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+          <input class="input" id="invSearch" type="search" placeholder="بحث بالاسم، الرقم الوظيفي، رقم الفاتورة أو المرجع">
+        </div>
+        <select class="input" id="statusSel" aria-label="الحالة">
+          <option value="all">كل الحالات</option>
+          <option value="new">جديدة</option>
+          <option value="approved">معتمدة</option>
+          <option value="rejected">مرفوضة</option>
+        </select>
+        <button class="btn ghost" id="exportBtn" type="button"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M7 10l5 5 5-5M12 15V3"/></svg>تصدير CSV</button>
+      </div>
+      <div class="stats" id="stats"></div>
+      <div class="card table-card" id="invTableWrap"></div>
+    </div>
+
+    <!-- ── الموظفين ── -->
+    <div id="tab-employees" class="view hidden">
+      <div class="toolbar">
+        <div class="search grow">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+          <input class="input" id="empSearch" type="search" placeholder="بحث بالاسم، الرقم أو القسم">
+        </div>
+        <button class="btn ghost" id="importBtn" type="button"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M17 8l-5-5-5 5M12 3v12"/></svg>استيراد</button>
+        <button class="btn" id="addEmpBtn" type="button"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>إضافة موظف</button>
+      </div>
+      <div class="card table-card" id="empTableWrap"></div>
+    </div>
+
+    <!-- ── الإعدادات ── -->
+    <div id="tab-settings" class="view hidden">
+      <div class="grid2">
+        <div class="card">
+          <h3>رابط صفحة الموظفين</h3>
+          <p class="sub">أرسل هذا الرابط للموظفين لرفع فواتيرهم.</p>
+          <div class="copy-row">
+            <input class="input" id="appUrl" readonly>
+            <button class="btn ghost" id="copyUrl" type="button">نسخ</button>
+          </div>
+          <p class="note" style="margin-top:12px">لوحة الإدارة = نفس الرابط مع <span class="mono">?page=admin</span> في آخره. لا ترسلها للموظفين.</p>
+        </div>
+
+        <div class="card">
+          <h3>تغيير كلمة المرور</h3>
+          <p class="sub">بعد التغيير تنتهي كل الجلسات المفتوحة على الأجهزة الثانية.</p>
+          <form id="pwForm" autocomplete="off">
+            <div class="field"><label for="pwOld">الحالية</label><input class="input ltr" type="password" id="pwOld" autocomplete="current-password" required></div>
+            <div class="field"><label for="pwNew">الجديدة <small>(8 أحرف على الأقل)</small></label><input class="input ltr" type="password" id="pwNew" autocomplete="new-password" minlength="8" required></div>
+            <div class="field"><label for="pwNew2">تأكيد الجديدة</label><input class="input ltr" type="password" id="pwNew2" autocomplete="new-password" minlength="8" required></div>
+            <button class="btn" type="submit" id="pwBtn">حفظ كلمة المرور</button>
+            <div class="err-msg" id="pwErr" role="alert"></div>
+          </form>
+        </div>
+
+        <div class="card">
+          <div style="display:flex; align-items:center; gap:8px; margin-bottom:4px">
+            <h3 style="flex:1">سجل الأمان</h3>
+            <button class="btn ghost" id="clearSec" type="button" style="padding:6px 10px; font-size:13px">مسح السجل</button>
+          </div>
+          <p class="sub">محاولات التخمين والحظر وتغيير كلمة المرور.</p>
+          <ul class="sec-list" id="secList"></ul>
+        </div>
+
+        <div class="card">
+          <h3>عن التخزين</h3>
+          <p class="sub">البيانات ما تنحفظ في Google Sheets.</p>
+          <p class="note hidden" id="localNote">
+            • النظام يشتغل الحين <b>محلياً</b>: صفحة الموظفين (Index.html) ولوحة الإدارة مربوطتين ببعض عن طريق قاعدة بيانات المتصفح.<br>
+            • أي فاتورة يرفعها الموظف تظهر هنا فوراً — بشرط تكون الصفحتين على <b>نفس الجهاز ونفس المتصفح</b>.<br>
+            • عشان الموظفين يرفعون من جوالاتهم، انشر الملفات على Google Apps Script مع Code.gs (نفس الملفات بدون أي تعديل).<br>
+            • مسح بيانات المتصفح يمسح الفواتير — صدّرها CSV بشكل دوري.
+          </p>
+          <p class="note" id="gasNote">
+            • كل شيء محفوظ في مجلد <b>«نظام الفواتير»</b> في Google Drive حقك.<br>
+            • سجل كل شهر في ملف مستقل داخل <span class="mono">data/</span>، والمرفقات في <span class="mono">files/</span>.<br>
+            • حذف الفاتورة ينقل المرفق لسلة المهملات في Drive، وتقدر تسترجعه خلال 30 يوم.<br>
+            • التصدير لـ CSV يفتح مباشرة في Excel ويحافظ على أصفار البداية.
+          </p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <div id="bootLoading" class="loading"><span class="spin dark"></span> جاري التحميل…</div>
+</div>
+
+<div id="drawerRoot"></div>
+<div id="modalRoot"></div>
+<div class="toast" id="toast" role="status" aria-live="assertive"></div>
+
+<script>
+(function () {
+  'use strict';
+
+  /* ═════════ الاتصال بالخادم: Apps Script لو منشور، وإلا النظام المحلي المشترك مع صفحة الموظفين ═════════ */
+  const IS_GAS = typeof google !== 'undefined' && google.script && google.script.run;
+
+  function call(fn, ...args) {
+    if (IS_GAS) {
+      return new Promise((resolve, reject) => {
+        const r = google.script.run.withSuccessHandler(resolve).withFailureHandler(reject);
+        r[fn].apply(r, args);
+      });
+    }
+    return Promise.resolve().then(() => LocalServer[fn](...args));
+  }
+
+  /* ═════════════ النظام المحلي (نفس الكود في Index.html و Admin.html) ═════════════
+     لما تفتح الملفات مباشرة بدون Apps Script، الصفحتين يتشاركون قاعدة بيانات المتصفح (IndexedDB):
+     أي فاتورة يرفعها الموظف من Index.html تظهر فوراً في Admin.html — على نفس الجهاز ونفس المتصفح.
+     لو انرفعت الملفات على Apps Script، يتجاهل هذا الجزء ويستخدم Code.gs بدلاً منه. */
+  const LocalServer = (() => {
+    const DB = 'invoice-system', ST = 'kv', TZ = 'Asia/Riyadh';
+    const MAX_FILE = 10 * 1048576, MIN_TEXT = 5, MAX_TEXT = 5000;
+    const STATUSES = { new: 'جديدة', approved: 'معتمدة', rejected: 'مرفوضة' };
+    const EXT = { 'application/pdf': 'pdf', 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/heic': 'heic', 'image/heif': 'heif' };
+
+    let dbp = null;
+    const open = () => dbp || (dbp = new Promise((res, rej) => {
+      if (!window.indexedDB) { rej(new Error('المتصفح ما يدعم التخزين المحلي')); return; }
+      const r = indexedDB.open(DB, 1);
+      r.onupgradeneeded = () => r.result.createObjectStore(ST);
+      r.onsuccess = () => res(r.result);
+      r.onerror = () => { dbp = null; rej(new Error('المتصفح منع التخزين المحلي — افتح الملف في Chrome أو Edge')); };
+    }));
+    const req = (q) => new Promise((res, rej) => { q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); });
+    const get = async (k) => req((await open()).transaction(ST).objectStore(ST).get(k));
+    const keys = async () => req((await open()).transaction(ST).objectStore(ST).getAllKeys());
+    // قراءة + تعديل + حفظ داخل معاملة وحدة ← آمن حتى لو أكثر من صفحة تكتب بنفس الوقت
+    const update = async (key, fn) => {
+      const d = await open();
+      return new Promise((res, rej) => {
+        const t = d.transaction(ST, 'readwrite'), s = t.objectStore(ST);
+        let out, failed = false;
+        const q = s.get(key);
+        q.onsuccess = () => {
+          try { const r = fn(q.result, s) || {}; out = r.result; if (r.value !== undefined) s.put(r.value, key); }
+          catch (e) { failed = true; try { t.abort(); } catch (_) {} rej(e); }
+        };
+        t.oncomplete = () => res(out);
+        t.onabort = t.onerror = () => { if (!failed) rej(t.error || new Error('تعذر الحفظ')); };
+      });
+    };
+
+    const userErr = (m) => Object.assign(new Error(m), { user: true });
+    const ok = (o) => Object.assign({ ok: true }, o);
+    const fail = (message, code) => ({ ok: false, message, code: code || '' });
+    const safe = (fn) => async (...a) => {
+      try { return await fn(...a); } catch (e) { console.error(e); return fail(e.user ? e.message : 'صار خطأ: ' + (e.message || e)); }
+    };
+    const digits = (v) => String(v == null ? '' : v).replace(/[٠-٩]/g, (d) => d.charCodeAt(0) - 0x0660).replace(/[۰-۹]/g, (d) => d.charCodeAt(0) - 0x06F0).trim();
+    const line = (s) => String(s == null ? '' : s).replace(/[\u0000-\u001F\u007F]+/g, ' ').replace(/\s+/g, ' ').trim();
+    const text = (s) => String(s == null ? '' : s).replace(/\r\n?/g, '\n').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '').trim();
+    const parts = (d) => {
+      const o = {};
+      new Intl.DateTimeFormat('en-US', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+        .formatToParts(d).forEach((p) => { o[p.type] = p.value; });
+      return o;
+    };
+    const monthKey = (d) => { const p = parts(d); return p.year + '-' + p.month; };
+    const fmtTime = (d) => {
+      const p = parts(d), H = Number(p.hour) % 24;
+      return p.year + '/' + p.month + '/' + p.day + ' — ' + String(H % 12 || 12).padStart(2, '0') + ':' + p.minute + (H < 12 ? ' ص' : ' م');
+    };
+    const isMonth = (m) => typeof m === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(m);
+    const parseAmount = (v) => {
+      const s = digits(v).replace(/٫/g, '.').replace(/[,،٬\s]/g, '');
+      if (!s) return null;
+      if (!/^\d+(\.\d+)?$/.test(s) || Number(s) > 1e9) return NaN;
+      return Math.round(Number(s) * 100) / 100;
+    };
+    // نوع الملف من محتواه الفعلي (مو من اسمه)
+    const sniff = (b) => {
+      if (b.length < 12) return '';
+      const a = (f, t) => String.fromCharCode.apply(null, b.subarray(f, Math.min(t, b.length)));
+      if (a(0, 1024).indexOf('%PDF-') !== -1) return 'application/pdf';
+      if (b[0] === 0xFF && b[1] === 0xD8 && b[2] === 0xFF) return 'image/jpeg';
+      if (b[0] === 0x89 && a(1, 4) === 'PNG') return 'image/png';
+      if (a(0, 4) === 'RIFF' && a(8, 12) === 'WEBP') return 'image/webp';
+      if (a(4, 8) === 'ftyp') {
+        const br = a(8, 12);
+        if (/^(heic|heix|hevc|hevx|heim|heis)$/.test(br)) return 'image/heic';
+        if (/^(mif1|msf1|heif)$/.test(br)) return 'image/heif';
+      }
+      return '';
+    };
+    const safeName = (n, type) => (String(n || 'invoice').replace(/\.[^.]+$/, '').replace(/[\\/:*?"<>|#%\u0000-\u001F]+/g, '_').trim().slice(0, 80) || 'invoice') + '.' + (EXT[type] || 'bin');
+    const b64ToBytes = (s) => { const bin = atob(s); const out = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i); return out; };
+    const rand = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), (x) => x.toString(16).padStart(2, '0')).join('');
+    const hash = async (pw, salt) => {
+      if (window.crypto && crypto.subtle) {
+        const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(salt + '|' + pw));
+        return Array.from(new Uint8Array(buf), (x) => x.toString(16).padStart(2, '0')).join('');
+      }
+      let h = 2166136261;
+      for (const c of salt + '|' + pw) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619) >>> 0; }
+      return 'f' + h.toString(16);
+    };
+    // تنبيه الصفحات الثانية المفتوحة (لوحة الإدارة تتحدث فوراً)
+    const notify = () => {
+      try { const bc = new BroadcastChannel('invoice-system'); bc.postMessage('changed'); bc.close(); } catch (_) {}
+      try { localStorage.setItem('inv_changed', String(Date.now())); } catch (_) {}
+    };
+    const log = (msg) => update('security', (v) => ({ value: [{ at: new Date().toISOString(), msg }].concat(v || []).slice(0, 30) }));
+
+    const emps = async () => (await get('employees')) || {};
+    const activeEmp = async (id) => { const e = (await emps())[id]; return e && e.active !== false ? e : null; };
+    const session = (e) => ok({ jobNo: e.jobNo, name: e.name, dept: e.dept || '', token: 'local.' + e.jobNo });
+    const tokenJob = (t) => String(t || '').replace(/^local\./, '');
+    const validEmp = (emp) => {
+      if (!emp || typeof emp !== 'object') throw userErr('بيانات غير صالحة');
+      const jobNo = digits(emp.jobNo);
+      if (!/^\d{4}$/.test(jobNo)) throw userErr('الرقم الوظيفي لازم يكون 4 أرقام');
+      const name = line(emp.name).slice(0, 80);
+      if (name.length < 2) throw userErr('اكتب اسم الموظف');
+      return { jobNo, name, dept: line(emp.dept).slice(0, 80), active: emp.active !== false };
+    };
+    const adm = (fn) => async (token, ...a) => {
+      try {
+        const s = await get('admin');
+        if (!s || token !== 'local-admin.' + s.version) return fail('انتهت الجلسة، سجّل الدخول من جديد', 'AUTH');
+        return await fn(...a);
+      } catch (e) { console.error(e); return fail(e.user ? e.message : 'صار خطأ: ' + (e.message || e)); }
+    };
+
+    return {
+      /* ── صفحة الموظفين ── */
+      lookupEmployee: safe(async (raw) => {
+        const id = digits(raw);
+        if (!/^\d{4}$/.test(id)) return fail('الرقم الوظيفي لازم يكون 4 أرقام');
+        const e = await activeEmp(id);
+        if (e) return session(e);
+        const count = Object.keys(await emps()).length;
+        return fail(count ? 'الرقم الوظيفي غير موجود أو غير مفعّل' : 'ما فيه موظفين مسجلين — أضفهم من لوحة الإدارة أولاً');
+      }),
+
+      resumeSession: safe(async (token) => {
+        const e = await activeEmp(tokenJob(token));
+        return e ? session(e) : fail('انتهت الجلسة، أدخل رقمك الوظيفي', 'SESSION');
+      }),
+
+      submitInvoice: safe(async (p) => {
+        p = p || {};
+        const e = await activeEmp(tokenJob(p.token));
+        if (!e) return fail('انتهت الجلسة، أدخل رقمك الوظيفي من جديد', 'SESSION');
+        const mode = p.mode === 'file' ? 'file' : 'text';
+        const invoiceNo = line(digits(p.invoiceNo)).slice(0, 60);
+        const invoiceKey = invoiceNo.replace(/\s+/g, '').toUpperCase();
+        const body = text(p.text).slice(0, MAX_TEXT);
+        const amount = parseAmount(p.amount);
+        if (Number.isNaN(amount)) return fail('المبلغ غير صحيح');
+        if (mode === 'text' && body.length < MIN_TEXT) return fail('الصق نص الفاتورة (على الأقل ' + MIN_TEXT + ' أحرف)');
+
+        let blob = null, meta = null;
+        if (mode === 'file') {
+          const f = p.file;
+          if (!f || !f.data) return fail('اختر ملف الفاتورة');
+          let bytes;
+          try { bytes = b64ToBytes(f.data); } catch (_) { return fail('الملف تالف، جرّب ملف ثاني'); }
+          if (bytes.length > MAX_FILE) return fail('حجم الملف أكبر من 10 ميجابايت');
+          const type = sniff(bytes);
+          if (!type) return fail('نوع الملف غير مدعوم أو الملف تالف (PDF أو صورة فقط)');
+          blob = new Blob([bytes], { type });
+          meta = { type, size: bytes.length, name: safeName(f.name, type), local: true };
+        }
+
+        const now = new Date(), month = monthKey(now);
+        const ref = await update('month:' + month, (data, store) => {
+          data = data && Array.isArray(data.invoices) ? data : { month, seq: 0, invoices: [] };
+          if (invoiceKey && data.invoices.some((r) => r.jobNo === e.jobNo && r.invoiceKey === invoiceKey)) {
+            throw userErr('رقم الفاتورة ' + invoiceNo + ' مرفوع مسبقاً هذا الشهر');
+          }
+          const seq = (Number(data.seq) || 0) + 1;   // ما يرجع للخلف حتى لو انحذفت فواتير
+          const id = 'INV-' + month.replace('-', '') + '-' + String(seq).padStart(4, '0');
+          let file = null;
+          if (blob) {
+            file = Object.assign({}, meta, { id: 'file:' + id, name: id + '_' + e.jobNo + '_' + meta.name });
+            store.put(blob, file.id);
+          }
+          const iso = now.toISOString();
+          data.invoices.push({ id, createdAt: iso, jobNo: e.jobNo, name: e.name, dept: e.dept || '', mode, invoiceNo, invoiceKey, amount, text: body, file, status: 'new', adminNote: '', updatedAt: iso });
+          data.seq = seq;
+          return { value: data, result: id };
+        });
+        notify();
+        return ok({ ref, name: e.name, time: fmtTime(now) });
+      }),
+
+      /* ── لوحة الإدارة ── */
+      adminStatus: safe(async () => ok({ needsSetup: !(await get('admin')) })),
+
+      adminSetup: safe(async (pw) => {
+        if (typeof pw !== 'string' || pw.length < 8) return fail('كلمة المرور لازم تكون 8 أحرف على الأقل');
+        const salt = rand(), h = await hash(pw, salt);
+        const created = await update('admin', (a) => (a ? { result: false } : { value: { salt, hash: h, version: 1 }, result: true }));
+        if (!created) return fail('كلمة المرور مضبوطة مسبقاً — سجّل الدخول', 'LOGIN');
+        await log('تم إنشاء كلمة مرور الإدارة');
+        return ok({ token: 'local-admin.1' });
+      }),
+
+      adminLogin: safe(async (pw) => {
+        const a = await get('admin');
+        if (!a) return fail('أنشئ كلمة مرور الإدارة أولاً', 'SETUP');
+        if ((await hash(String(pw || ''), a.salt)) !== a.hash) { await log('محاولة دخول خاطئة للوحة الإدارة'); return fail('كلمة المرور غير صحيحة'); }
+        return ok({ token: 'local-admin.' + a.version });
+      }),
+
+      adminPing: adm(async () => ok()),
+
+      adminOverview: adm(async (month) => {
+        const cur = monthKey(new Date());
+        const months = (await keys()).filter((k) => typeof k === 'string' && k.indexOf('month:') === 0).map((k) => k.slice(6));
+        if (months.indexOf(cur) === -1) months.push(cur);
+        months.sort().reverse();
+        const m = isMonth(month) ? month : cur;
+        const data = (await get('month:' + m)) || { invoices: [] };
+        const dayAgo = Date.now() - 864e5;
+        const sec = (await get('security')) || [];
+        return ok({
+          month: m, months, invoices: data.invoices.slice().reverse(), statuses: STATUSES, local: true,
+          appUrl: new URL('Index.html', location.href).href,
+          securityRecent: sec.filter((x) => Date.parse(x.at) > dayAgo && /خاطئة/.test(x.msg)).length
+        });
+      }),
+
+      adminUpdateInvoice: adm(async (month, id, c) => {
+        c = c || {};
+        if (c.status !== undefined && !Object.prototype.hasOwnProperty.call(STATUSES, c.status)) return fail('حالة غير صالحة');
+        const inv = await update('month:' + month, (data) => {
+          const r = data && data.invoices.find((x) => x.id === id);
+          if (!r) throw userErr('الفاتورة غير موجودة');
+          if (c.status !== undefined) r.status = c.status;
+          if (c.adminNote !== undefined) r.adminNote = text(c.adminNote).slice(0, 1000);
+          r.updatedAt = new Date().toISOString();
+          return { value: data, result: r };
+        });
+        return ok({ invoice: inv });
+      }),
+
+      adminDeleteInvoice: adm(async (month, id) => {
+        await update('month:' + month, (data, store) => {
+          const i = data ? data.invoices.findIndex((x) => x.id === id) : -1;
+          if (i < 0) throw userErr('الفاتورة غير موجودة');
+          const r = data.invoices[i];
+          if (r.file && r.file.id) store.delete(r.file.id);
+          data.invoices.splice(i, 1);
+          return { value: data };
+        });
+        return ok();
+      }),
+
+      adminGetFile: adm(async (key) => {
+        const b = typeof key === 'string' && key.indexOf('file:') === 0 ? await get(key) : null;
+        return b ? ok({ blob: b }) : fail('الملف غير موجود');
+      }),
+
+      adminListEmployees: adm(async () => {
+        const all = await emps();
+        return ok({ employees: Object.keys(all).sort().map((k) => all[k]) });
+      }),
+
+      adminSaveEmployee: adm(async (emp, orig) => {
+        const e = validEmp(emp);
+        orig = orig ? digits(orig) : '';
+        const saved = await update('employees', (all) => {
+          all = all || {};
+          if (orig && !all[orig]) throw userErr('الموظف غير موجود');
+          if (e.jobNo !== orig && all[e.jobNo]) throw userErr('الرقم الوظيفي ' + e.jobNo + ' مستخدم لموظف آخر');
+          const now = new Date().toISOString(), prev = orig ? all[orig] : null;
+          if (orig && orig !== e.jobNo) delete all[orig];
+          all[e.jobNo] = Object.assign(e, { createdAt: prev ? prev.createdAt : now, updatedAt: now });
+          return { value: all, result: all[e.jobNo] };
+        });
+        return ok({ employee: saved });
+      }),
+
+      adminDeleteEmployee: adm(async (jobNo) => {
+        const id = digits(jobNo);
+        await update('employees', (all) => {
+          if (!all || !all[id]) throw userErr('الموظف غير موجود');
+          delete all[id];
+          return { value: all };
+        });
+        return ok();
+      }),
+
+      adminImportEmployees: adm(async (raw) => {
+        const lines = String(raw || '').split(/\r?\n/).slice(0, 5000);
+        const now = new Date().toISOString();
+        let added = 0, updated = 0;
+        const errors = [];
+        await update('employees', (all) => {
+          all = all || {};
+          lines.forEach((ln, i) => {
+            if (!ln.trim()) return;
+            const p = ln.split(/\t|,|،|;|؛/).map((s) => s.trim());
+            const jobNo = digits(p[0]);
+            if (!/^\d{4}$/.test(jobNo)) {
+              if (i === 0 && !/\d/.test(p[0])) return;   // سطر العناوين
+              errors.push('سطر ' + (i + 1) + ': رقم وظيفي غير صالح "' + p[0].slice(0, 20) + '"');
+              return;
+            }
+            const name = line(p[1]).slice(0, 80);
+            if (name.length < 2) { errors.push('سطر ' + (i + 1) + ': الاسم ناقص'); return; }
+            const active = p.length > 3 && p[3] !== '' ? !/^(false|no|0|لا|غير نشط|موقوف)$/i.test(p[3]) : true;
+            const prev = all[jobNo];
+            all[jobNo] = { jobNo, name, dept: line(p[2]).slice(0, 80), active, createdAt: prev ? prev.createdAt : now, updatedAt: now };
+            if (prev) updated++; else added++;
+          });
+          return { value: all };
+        });
+        return ok({ added, updated, errorCount: errors.length, errors: errors.slice(0, 20) });
+      }),
+
+      adminChangePassword: adm(async (oldPw, newPw) => {
+        const a = await get('admin');
+        if ((await hash(String(oldPw || ''), a.salt)) !== a.hash) return fail('كلمة المرور الحالية غير صحيحة');
+        if (typeof newPw !== 'string' || newPw.length < 8) return fail('كلمة المرور الجديدة لازم تكون 8 أحرف على الأقل');
+        const salt = rand(), h = await hash(newPw, salt), v = a.version + 1;
+        await update('admin', () => ({ value: { salt, hash: h, version: v } }));
+        await log('تم تغيير كلمة مرور الإدارة');
+        return ok({ token: 'local-admin.' + v });
+      }),
+
+      adminSecurityLog: adm(async () => ok({ events: (await get('security')) || [] })),
+
+      adminClearSecurityLog: adm(async () => { await update('security', () => ({ value: [] })); return ok(); })
+    };
+  })();
+
+  const state = {
+    token: null, month: null, months: [], invoices: [], statuses: {},
+    employees: null, appUrl: '', tab: 'invoices', q: '', status: 'all', empQ: ''
+  };
+
+  /** نداء محمي بجلسة الإدارة */
+  async function api(fn, ...args) {
+    const res = await call(fn, state.token, ...args);
+    if (res && res.code === 'AUTH') { logout(res.message); throw new Error(res.message); }
+    if (!res || !res.ok) throw new Error((res && res.message) || 'صار خطأ');
+    return res;
+  }
+
+  /* ═════════ أدوات ═════════ */
+  const $ = (id) => document.getElementById(id);
+  const TZ = 'Asia/Riyadh';
+  const LOCALE = 'ar-SA-u-ca-gregory-nu-latn';
+  const STATUS_LABEL = { new: 'جديدة', approved: 'معتمدة', rejected: 'مرفوضة' };
+
+  function h(tag, props, ...kids) {
+    const el = document.createElement(tag);
+    if (props) for (const k in props) {
+      const v = props[k];
+      if (v == null || v === false) continue;
+      if (k === 'class') el.className = v;
+      else if (k === 'text') el.textContent = v;
+      else if (k === 'html') el.innerHTML = v;       // فقط لأيقونات SVG ثابتة
+      else if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+      else el.setAttribute(k, v === true ? '' : v);
+    }
+    kids.flat(Infinity).forEach((c) => {
+      if (c == null || c === false) return;
+      el.appendChild(typeof c === 'object' ? c : document.createTextNode(String(c)));
+    });
+    return el;
+  }
+
+  const ICON = {
+    edit: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>',
+    del: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/></svg>',
+    close: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>',
+    ext: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><path d="M15 3h6v6M10 14L21 3"/></svg>',
+    eye: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8S1 12 1 12z"/><circle cx="12" cy="12" r="3"/></svg>',
+    inbox: '<svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.45 5.11L2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/></svg>'
+  };
+
+  const fmtDate = (iso) => {
+    const d = new Date(iso);
+    if (isNaN(d)) return '';
+    return d.toLocaleString(LOCALE, { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: true });
+  };
+  const fmtDay = (iso) => {
+    const d = new Date(iso);
+    return isNaN(d) ? '' : d.toLocaleDateString(LOCALE, { timeZone: TZ, month: 'short', day: 'numeric' });
+  };
+  const fmtTime = (iso) => {
+    const d = new Date(iso);
+    return isNaN(d) ? '' : d.toLocaleTimeString(LOCALE, { timeZone: TZ, hour: '2-digit', minute: '2-digit', hour12: true });
+  };
+  const fmtMoney = (n) => (n == null || n === '') ? '—' : Number(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const fmtSize = (b) => !b ? '' : b < 1048576 ? Math.max(1, Math.round(b / 1024)) + ' KB' : (b / 1048576).toFixed(1) + ' MB';
+  const monthLabel = (m) => {
+    const [y, mo] = m.split('-').map(Number);
+    return new Date(Date.UTC(y, mo - 1, 15)).toLocaleDateString(LOCALE, { timeZone: 'UTC', month: 'long', year: 'numeric' });
+  };
+  const toDigits = (s) => String(s || '').replace(/[٠-٩]/g, (d) => d.charCodeAt(0) - 0x0660).replace(/[۰-۹]/g, (d) => d.charCodeAt(0) - 0x06F0);
+  const norm = (s) => toDigits(s).toLowerCase().replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي');
+
+  let toastTimer;
+  function toast(msg, isErr) {
+    const t = $('toast');
+    t.textContent = msg;
+    t.className = 'toast show' + (isErr ? ' err' : '');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { t.className = 'toast' + (isErr ? ' err' : ''); }, 3400);
+  }
+
+  function setBtnBusy(btn, busy, label) {
+    btn.disabled = busy;
+    if (busy) { btn.dataset.label = btn.textContent; btn.textContent = ''; btn.append(h('span', { class: 'spin' + (btn.classList.contains('ghost') ? ' dark' : '') }), ' ', label || 'جاري الحفظ…'); }
+    else if (btn.dataset.label) btn.textContent = btn.dataset.label;
+  }
+
+  function clientId() {
+    let v = null;
+    try { v = localStorage.getItem('inv_cid'); } catch (_) {}
+    if (!v || !/^[a-f0-9]{32}$/.test(v)) {
+      const a = new Uint8Array(16); crypto.getRandomValues(a);
+      v = Array.from(a, (b) => b.toString(16).padStart(2, '0')).join('');
+      try { localStorage.setItem('inv_cid', v); } catch (_) {}
+    }
+    return v;
+  }
+
+  async function copyText(text, btn) {
+    try {
+      await navigator.clipboard.writeText(text);
+      if (btn) { const o = btn.textContent; btn.textContent = 'تم ✓'; setTimeout(() => { btn.textContent = o; }, 1500); }
+    } catch (_) { toast('انسخ يدوياً: ' + text); }
+  }
+
+  /* ═════════ نوافذ ═════════ */
+  function openModal(build) {
+    const root = $('modalRoot');
+    const prevFocus = document.activeElement;
+    const close = () => { root.textContent = ''; document.removeEventListener('keydown', onKey); if (prevFocus && prevFocus.focus) prevFocus.focus(); };
+    const onKey = (e) => { if (e.key === 'Escape') close(); };
+    const modal = h('div', { class: 'modal', role: 'dialog', 'aria-modal': 'true' });
+    const wrapEl = h('div', { class: 'modal-wrap', onmousedown: (e) => { if (e.target === wrapEl) close(); } }, modal);
+    build(modal, close);
+    root.textContent = '';
+    root.appendChild(wrapEl);
+    document.addEventListener('keydown', onKey);
+    const first = modal.querySelector('input, textarea, select, button.btn');
+    if (first) setTimeout(() => first.focus(), 30);
+    return close;
+  }
+
+  function confirmBox(title, desc, okLabel, danger) {
+    return new Promise((resolve) => {
+      let done = false, obs = null;
+      openModal((m, closeFn) => {
+        const finish = (v) => { if (done) return; done = true; if (obs) obs.disconnect(); closeFn(); resolve(v); };
+        m.append(
+          h('h3', { text: title }),
+          h('p', { class: 'desc', text: desc }),
+          h('div', { class: 'modal-actions' },
+            h('button', { class: 'btn ghost', type: 'button', text: 'إلغاء', onclick: () => finish(false) }),
+            h('button', { class: 'btn' + (danger ? ' danger' : ''), type: 'button', text: okLabel, onclick: () => finish(true) })
+          )
+        );
+      });
+      // إغلاق بالـ Esc أو بالضغط خارج النافذة = إلغاء
+      obs = new MutationObserver(() => { if (!$('modalRoot').firstChild && !done) { done = true; obs.disconnect(); resolve(false); } });
+      obs.observe($('modalRoot'), { childList: true });
+    });
+  }
+
+  /* ═════════ الدخول والخروج ═════════ */
+  let setupMode = false;   // أول تشغيل محلي: إنشاء كلمة مرور الإدارة
+
+  function showLogin(msg, setup) {
+    setupMode = !!setup;
+    $('bootLoading').classList.add('hidden');
+    $('appView').classList.add('hidden');
+    $('loginView').classList.remove('hidden');
+    $('loginSub').textContent = setupMode ? 'أول مرة؟ أنشئ كلمة مرور للوحة الإدارة' : 'للمسؤولين فقط';
+    $('loginPwLbl').textContent = setupMode ? 'كلمة مرور جديدة (8 أحرف على الأقل)' : 'كلمة المرور';
+    $('loginPw').autocomplete = setupMode ? 'new-password' : 'current-password';
+    $('loginPw2Field').classList.toggle('hidden', !setupMode);
+    $('loginPw2').required = setupMode;
+    $('loginBtn').textContent = setupMode ? 'إنشاء والدخول' : 'دخول';
+    $('loginErr').textContent = msg || '';
+    $('loginPw').value = '';
+    $('loginPw2').value = '';
+    setTimeout(() => $('loginPw').focus(), 50);
+  }
+
+  function logout(msg) {
+    state.token = null;
+    state.employees = null;
+    try { sessionStorage.removeItem('inv_admin'); } catch (_) {}
+    $('drawerRoot').textContent = '';
+    $('modalRoot').textContent = '';
+    showLogin(msg);
+  }
+
+  $('loginForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const btn = $('loginBtn');
+    const pw = $('loginPw').value;
+    if (!pw) return;
+    $('loginErr').textContent = '';
+    if (setupMode) {
+      if (pw.length < 8) { $('loginErr').textContent = 'كلمة المرور لازم تكون 8 أحرف على الأقل'; return; }
+      if (pw !== $('loginPw2').value) { $('loginErr').textContent = 'التأكيد ما يطابق كلمة المرور'; $('loginPw2').focus(); return; }
+    }
+    setBtnBusy(btn, true, setupMode ? 'جاري الإنشاء…' : 'جاري الدخول…');
+    try {
+      const res = setupMode ? await call('adminSetup', pw) : await call('adminLogin', pw, clientId());
+      if (res && res.code === 'SETUP') { setBtnBusy(btn, false); showLogin(res.message, true); return; }
+      if (res && res.code === 'LOGIN') { setBtnBusy(btn, false); showLogin(res.message, false); return; }
+      if (!res || !res.ok) { $('loginErr').textContent = (res && res.message) || 'تعذر الدخول'; $('loginPw').select(); return; }
+      state.token = res.token;
+      try { sessionStorage.setItem('inv_admin', res.token); } catch (_) {}
+      await enterApp();
+    } catch (err) {
+      $('loginErr').textContent = 'تعذر الاتصال بالخادم';
+    } finally {
+      setBtnBusy(btn, false);
+    }
+  });
+
+  $('logoutBtn').addEventListener('click', () => logout());
+
+  async function enterApp() {
+    $('loginView').classList.add('hidden');
+    $('bootLoading').classList.add('hidden');
+    $('appView').classList.remove('hidden');
+    switchTab(state.tab);
+    await loadOverview();
+  }
+
+  /* ═════════ التبويبات ═════════ */
+  $('tabs').addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-tab]');
+    if (b) switchTab(b.dataset.tab);
+  });
+
+  function switchTab(tab) {
+    state.tab = tab;
+    document.querySelectorAll('#tabs button').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.tab === tab)));
+    ['invoices', 'employees', 'settings'].forEach((t) => $('tab-' + t).classList.toggle('hidden', t !== tab));
+    if (tab === 'employees' && !state.employees) loadEmployees();
+    if (tab === 'settings') loadSecurity();
+  }
+
+  $('refreshBtn').addEventListener('click', async () => {
+    const btn = $('refreshBtn');
+    btn.disabled = true;
+    try {
+      if (state.tab === 'employees') await loadEmployees();
+      else if (state.tab === 'settings') await loadSecurity();
+      else await loadOverview(state.month);
+      toast('تم التحديث');
+    } finally { btn.disabled = false; }
+  });
+
+  /* ═════════ الفواتير ═════════ */
+  async function loadOverview(month) {
+    const wrap = $('invTableWrap');
+    if (!state.invoices.length) { wrap.textContent = ''; wrap.append(h('div', { class: 'loading' }, h('span', { class: 'spin dark' }), 'جاري تحميل الفواتير…')); }
+    try {
+      const res = await api('adminOverview', month || null);
+      state.month = res.month;
+      state.months = res.months;
+      state.invoices = res.invoices || [];
+      state.statuses = res.statuses || STATUS_LABEL;
+      state.appUrl = res.appUrl || '';
+      $('appUrl').value = state.appUrl ? state.appUrl : '(يظهر بعد النشر كـ Web app)';
+      $('localNote').classList.toggle('hidden', !res.local);
+      $('gasNote').classList.toggle('hidden', !!res.local);
+      $('topSub').textContent = res.local ? 'مربوطة بصفحة الموظفين على هذا الجهاز · تتحدث تلقائياً' : 'مراجعة واعتماد فواتير الموظفين';
+      const badge = $('secBadge');
+      badge.textContent = res.securityRecent || '';
+      badge.classList.toggle('hidden', !res.securityRecent);
+      renderMonthSel();
+      renderInvoices();
+    } catch (err) {
+      if (state.token) { wrap.textContent = ''; wrap.append(h('div', { class: 'empty', text: err.message })); }
+    }
+  }
+
+  function renderMonthSel() {
+    const sel = $('monthSel');
+    sel.textContent = '';
+    state.months.forEach((m) => sel.append(h('option', { value: m, text: monthLabel(m) })));
+    sel.value = state.month;
+  }
+
+  $('monthSel').addEventListener('change', (e) => { state.invoices = []; loadOverview(e.target.value); });
+  $('invSearch').addEventListener('input', (e) => { state.q = e.target.value; renderInvoices(); });
+  $('statusSel').addEventListener('change', (e) => { state.status = e.target.value; renderInvoices(); });
+
+  function filteredInvoices() {
+    const q = norm(state.q.trim());
+    return state.invoices.filter((r) => {
+      if (state.status !== 'all' && r.status !== state.status) return false;
+      if (!q) return true;
+      return norm([r.id, r.name, r.jobNo, r.invoiceNo, r.dept].join(' ')).includes(q);
+    });
+  }
+
+  function renderStats() {
+    const all = state.invoices;
+    const total = all.reduce((s, r) => s + (typeof r.amount === 'number' ? r.amount : 0), 0);
+    const count = (st) => all.filter((r) => r.status === st).length;
+    const box = $('stats');
+    box.textContent = '';
+    [
+      ['عدد الفواتير', all.length, ''],
+      ['إجمالي المبالغ', fmtMoney(total), ''],
+      ['بانتظار المراجعة', count('new'), 'warn'],
+      ['معتمدة', count('approved'), 'ok']
+    ].forEach(([k, v, cls]) => box.append(h('div', { class: 'stat ' + cls }, h('div', { class: 'k', text: k }), h('div', { class: 'v num', text: v }))));
+  }
+
+  function renderInvoices() {
+    renderStats();
+    const wrap = $('invTableWrap');
+    wrap.textContent = '';
+    const list = filteredInvoices();
+    if (!state.invoices.length) {
+      wrap.append(h('div', { class: 'empty' }, h('div', { html: ICON.inbox }), h('div', { text: 'ما فيه فواتير في ' + monthLabel(state.month) + ' لسا' })));
+      return;
+    }
+    if (!list.length) { wrap.append(h('div', { class: 'empty', text: 'ما فيه نتائج تطابق البحث' })); return; }
+
+    const tbody = h('tbody');
+    list.forEach((r) => {
+      const tr = h('tr', { class: 'clickable', tabindex: '0', onclick: () => openInvoice(r.id), onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openInvoice(r.id); } } },
+        h('td', { 'data-label': 'المرجع' }, h('span', { class: 'mono', text: r.id })),
+        h('td', { 'data-label': 'التاريخ' }, h('div', { text: fmtDay(r.createdAt) }), h('div', { class: 'cell-sub', text: fmtTime(r.createdAt) })),
+        h('td', { 'data-label': 'الموظف' }, h('div', null, h('div', { class: 'cell-name', text: r.name }), h('div', { class: 'cell-sub' }, h('span', { class: 'num', text: r.jobNo }), r.dept ? ' · ' + r.dept : ''))),
+        h('td', { 'data-label': 'رقم الفاتورة' }, r.invoiceNo ? h('span', { class: 'mono', text: r.invoiceNo }) : h('span', { class: 'muted', text: '—' })),
+        h('td', { 'data-label': 'المبلغ' }, h('span', { class: 'num', text: fmtMoney(r.amount) })),
+        h('td', { 'data-label': 'النوع' }, h('span', { class: 'tag', text: r.mode === 'file' ? (r.file && r.file.type === 'application/pdf' ? 'PDF' : 'صورة') : 'نص' })),
+        h('td', { 'data-label': 'الحالة' }, h('span', { class: 'pill ' + r.status, text: STATUS_LABEL[r.status] || r.status }))
+      );
+      tbody.append(tr);
+    });
+    wrap.append(
+      h('table', { class: 'rtable' },
+        h('thead', null, h('tr', null, ['المرجع', 'التاريخ', 'الموظف', 'رقم الفاتورة', 'المبلغ', 'النوع', 'الحالة'].map((t) => h('th', { text: t })))),
+        tbody),
+      h('div', { class: 'table-foot', text: 'عرض ' + list.length + ' من ' + state.invoices.length + ' فاتورة' })
+    );
+  }
+
+  /* ── تفاصيل الفاتورة ── */
+  function openInvoice(id) {
+    const r = state.invoices.find((x) => x.id === id);
+    if (!r) return;
+    const root = $('drawerRoot');
+    const prevFocus = document.activeElement;
+    let blobUrl = null;
+    const close = () => {
+      root.textContent = '';
+      document.removeEventListener('keydown', onKey);
+      if (blobUrl) { URL.revokeObjectURL(blobUrl); blobUrl = null; }
+      if (prevFocus && prevFocus.focus) prevFocus.focus();
+    };
+    const onKey = (e) => { if (e.key === 'Escape' && !$('modalRoot').firstChild) close(); };
+
+    const kv =(k, v, cls) => h('div', null, h('div', { class: 'k', text: k }), h('div', { class: 'v ' + (cls || ''), text: v == null || v === '' ? '—' : v }));
+
+    const statusBtns = Object.keys(STATUS_LABEL).map((s) =>
+      h('button', { type: 'button', class: s, 'aria-pressed': String(r.status === s), text: STATUS_LABEL[s], onclick: () => saveInvoice({ status: s }, statusBtns) }));
+
+    const noteBox = h('textarea', { class: 'input', maxlength: '1000', placeholder: 'ملاحظة داخلية (مثلاً سبب الرفض)' });
+    noteBox.value = r.adminNote || '';
+    const noteBtn = h('button', { class: 'btn ghost', type: 'button', text: 'حفظ الملاحظة', style: 'margin-top:8px', onclick: () => saveInvoice({ adminNote: noteBox.value }, [noteBtn]) });
+
+    async function saveInvoice(changes, btns) {
+      btns.forEach((b) => { b.disabled = true; });
+      try {
+        const res = await api('adminUpdateInvoice', state.month, r.id, changes);
+        Object.assign(r, res.invoice);
+        statusBtns.forEach((b) => b.setAttribute('aria-pressed', String(b.className === r.status)));
+        pill.className = 'pill ' + r.status; pill.textContent = STATUS_LABEL[r.status];
+        renderInvoices();
+        toast(changes.status ? 'تم تغيير الحالة إلى «' + STATUS_LABEL[r.status] + '»' : 'تم حفظ الملاحظة');
+      } catch (err) { toast(err.message, true); }
+      finally { btns.forEach((b) => { b.disabled = false; }); }
+    }
+
+    // المرفق محفوظ في قاعدة بيانات المتصفح (النظام المحلي) ← نفتحه كرابط مؤقت
+    function localFileActions(file) {
+      const view = h('a', { class: 'btn', target: '_blank', rel: 'noopener', 'aria-disabled': 'true' }, h('span', { html: ICON.eye }), 'فتح الملف');
+      const save = h('a', { class: 'btn ghost', download: file.name || 'invoice' }, h('span', { html: ICON.ext }), 'تحميل');
+      const box = h('div', { class: 'file-actions' }, view, save);
+      api('adminGetFile', file.id).then((res) => {
+        blobUrl = URL.createObjectURL(res.blob);
+        view.href = blobUrl; save.href = blobUrl;
+        view.removeAttribute('aria-disabled');
+      }).catch((err) => { box.textContent = ''; box.append(h('span', { class: 'muted', text: err.message })); });
+      return box;
+    }
+
+    const pill = h('span', { class: 'pill ' + r.status, text: STATUS_LABEL[r.status] });
+    let fileSection = null;
+    if (r.file) {
+      const isPdf = r.file.type === 'application/pdf';
+      fileSection = [
+        h('div', { class: 'section-t', text: 'المرفق' }),
+        h('div', { class: 'file-box' },
+          h('div', { class: 'file-ic', text: isPdf ? 'PDF' : 'IMG' }),
+          h('div', { class: 'info' }, h('div', { class: 'fname', text: r.file.name || 'ملف' }), h('div', { class: 'cell-sub', text: fmtSize(r.file.size) }))),
+        r.file.local ? localFileActions(r.file) : h('div', { class: 'file-actions' },
+          r.file.id ? h('a',{ class: 'btn', href: 'https://drive.google.com/file/d/' + encodeURIComponent(r.file.id) + '/view', target: '_blank', rel: 'noopener' }, h('span', { html: ICON.eye }), 'معاينة') : null,
+          r.file.url ? h('a', { class: 'btn ghost', href: r.file.url, target: '_blank', rel: 'noopener' }, h('span', { html: ICON.ext }), 'فتح في Drive') : null)
+      ];
+    }
+
+    const drawer = h('aside', { class: 'drawer', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'تفاصيل الفاتورة' },
+      h('div', { class: 'drawer-head' },
+        h('h3', null, h('span', { class: 'mono', text: r.id })),
+        pill,
+        h('button', { class: 'mini', type: 'button', 'aria-label': 'إغلاق', html: ICON.close, onclick: close })),
+      h('div', { class: 'drawer-body' },
+        h('div', { class: 'kv' },
+          kv('الموظف', r.name), kv('الرقم الوظيفي', r.jobNo, 'num'),
+          kv('القسم', r.dept), kv('التاريخ', fmtDate(r.createdAt)),
+          kv('رقم الفاتورة', r.invoiceNo, 'mono'), kv('المبلغ', r.amount == null ? '' : fmtMoney(r.amount), 'num'),
+          kv('طريقة الإرسال', r.mode === 'file' ? 'ملف' : 'نص'), kv('آخر تعديل', fmtDate(r.updatedAt))),
+        r.text ? [h('div', { class: 'section-t', text: r.mode === 'file' ? 'ملاحظات الموظف' : 'نص الفاتورة' }), h('div', { class: 'textbox', dir: 'auto', text: r.text })] : null,
+        fileSection,
+        h('div', { class: 'section-t', text: 'الحالة' }),
+        h('div', { class: 'status-seg' }, statusBtns),
+        h('div', { class: 'section-t', text: 'ملاحظة الإدارة' }),
+        noteBox, noteBtn),
+      h('div', { class: 'drawer-foot' },
+        h('button', { class: 'btn danger-ghost', type: 'button', onclick: deleteIt }, h('span', { html: ICON.del }), 'حذف الفاتورة'),
+        h('button', { class: 'btn ghost', type: 'button', text: 'إغلاق', onclick: close }))
+    );
+
+    async function deleteIt() {
+      const ok = await confirmBox('حذف الفاتورة ' + r.id + '؟', 'راح ينحذف السجل من النظام' + (r.file ? '، والمرفق ينتقل لسلة مهملات Drive (يمكن استرجاعه خلال 30 يوم).' : '.') + ' رقم المرجع ما راح يتكرر لفاتورة ثانية.', 'حذف', true);
+      if (!ok) return;
+      try {
+        await api('adminDeleteInvoice', state.month, r.id);
+        state.invoices = state.invoices.filter((x) => x.id !== r.id);
+        close();
+        renderInvoices();
+        toast('تم حذف الفاتورة');
+      } catch (err) { toast(err.message, true); }
+    }
+
+    const overlay = h('div', { class: 'overlay', onmousedown: (e) => { if (e.target === overlay) close(); } }, drawer);
+    root.textContent = '';
+    root.append(overlay);
+    document.addEventListener('keydown', onKey);
+    setTimeout(() => drawer.querySelector('.mini').focus(), 30);
+  }
+
+  /* ── تصدير CSV (يفتح في Excel مع الحفاظ على أصفار البداية والعربي) ── */
+  $('exportBtn').addEventListener('click', () => {
+    const list = filteredInvoices();
+    if (!list.length) { toast('ما فيه بيانات للتصدير', true); return; }
+    const cell = (v, keepText) => {
+      let s = v == null ? '' : String(v);
+      if (keepText && /^0\d+$/.test(s)) s = '="' + s + '"';            // Excel ما يحذف الأصفار
+      else if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;                    // منع حقن المعادلات
+      return '"' + s.replace(/"/g, '""') + '"';
+    };
+    const head = ['رقم المرجع', 'التاريخ', 'الرقم الوظيفي', 'اسم الموظف', 'القسم', 'طريقة الإرسال', 'رقم الفاتورة', 'المبلغ', 'الحالة', 'نص الفاتورة / ملاحظات', 'ملاحظة الإدارة', 'رابط الملف'];
+    const rows = list.map((r) => [
+      cell(r.id), cell(fmtDate(r.createdAt)), cell(r.jobNo, true), cell(r.name), cell(r.dept),
+      cell(r.mode === 'file' ? 'ملف' : 'نص'), cell(r.invoiceNo, true), r.amount == null ? '' : r.amount,
+      cell(STATUS_LABEL[r.status] || r.status), cell(r.text), cell(r.adminNote), cell(r.file && r.file.url)
+    ].join(','));
+    const csv = '﻿' + [head.map((x) => cell(x)).join(',')].concat(rows).join('\r\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+    const a = h('a', { href: URL.createObjectURL(blob), download: 'فواتير-' + state.month + '.csv' });
+    document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    toast('تم تصدير ' + list.length + ' فاتورة');
+  });
+
+  /* ═════════ الموظفين ═════════ */
+  async function loadEmployees() {
+    const wrap = $('empTableWrap');
+    if (!state.employees) { wrap.textContent = ''; wrap.append(h('div', { class: 'loading' }, h('span', { class: 'spin dark' }), 'جاري تحميل الموظفين…')); }
+    try {
+      const res = await api('adminListEmployees');
+      state.employees = res.employees;
+      renderEmployees();
+    } catch (err) {
+      if (state.token) { wrap.textContent = ''; wrap.append(h('div', { class: 'empty', text: err.message })); }
+    }
+  }
+
+  $('empSearch').addEventListener('input', (e) => { state.empQ = e.target.value; renderEmployees(); });
+  $('addEmpBtn').addEventListener('click', () => employeeForm(null));
+  $('importBtn').addEventListener('click', importForm);
+
+  function renderEmployees() {
+    const wrap = $('empTableWrap');
+    wrap.textContent = '';
+    const all = state.employees || [];
+    const q = norm(state.empQ.trim());
+    const list = q ? all.filter((e) => norm([e.jobNo, e.name, e.dept].join(' ')).includes(q)) : all;
+    if (!all.length) { wrap.append(h('div', { class: 'empty' }, h('div', { html: ICON.inbox }), h('div', { text: 'ما فيه موظفين — اضغط «إضافة موظف» أو «استيراد»' }))); return; }
+    if (!list.length) { wrap.append(h('div', { class: 'empty', text: 'ما فيه نتائج' })); return; }
+
+    const tbody = h('tbody');
+    list.forEach((e) => {
+      const sw = h('input', { type: 'checkbox', 'aria-label': 'تفعيل ' + e.name });
+      sw.checked = e.active !== false;
+      sw.addEventListener('change', async () => {
+        sw.disabled = true;
+        try {
+          const res = await api('adminSaveEmployee', Object.assign({}, e, { active: sw.checked }), e.jobNo);
+          Object.assign(e, res.employee);
+          renderEmployees();
+          toast(e.active ? 'تم تفعيل ' + e.name : 'تم إيقاف ' + e.name);
+        } catch (err) { sw.checked = !sw.checked; sw.disabled = false; toast(err.message, true); }
+      });
+      tbody.append(h('tr', null,
+        h('td', { 'data-label': 'الرقم' }, h('span', { class: 'num', style: 'font-weight:600', text: e.jobNo })),
+        h('td', { 'data-label': 'الاسم', class: 'cell-name', text: e.name }),
+        h('td', { 'data-label': 'القسم', text: e.dept || '—' }),
+        h('td', { 'data-label': 'الحالة' }, h('div', { style: 'display:flex; gap:8px; align-items:center' }, h('label', { class: 'switch' }, sw, h('span')), h('span', { class: 'pill ' + (e.active !== false ? 'approved' : 'off'), text: e.active !== false ? 'نشط' : 'موقوف' }))),
+        h('td', { class: 'no-label' }, h('div', { class: 'row-actions' },
+          h('button', { class: 'mini', type: 'button', title: 'تعديل', 'aria-label': 'تعديل ' + e.name, html: ICON.edit, onclick: () => employeeForm(e) }),
+          h('button', { class: 'mini del', type: 'button', title: 'حذف', 'aria-label': 'حذف ' + e.name, html: ICON.del, onclick: () => deleteEmployee(e) })))
+      ));
+    });
+    const active = all.filter((e) => e.active !== false).length;
+    wrap.append(
+      h('table', { class: 'rtable' }, h('thead', null, h('tr', null, ['الرقم الوظيفي', 'الاسم', 'القسم', 'الحالة', ''].map((t) => h('th', { text: t })))), tbody),
+      h('div', { class: 'table-foot', text: all.length + ' موظف · ' + active + ' نشط' + (q ? ' · عرض ' + list.length : '') })
+    );
+  }
+
+  function employeeForm(emp) {
+    openModal((m, close) => {
+      const jobNo = h('input', { class: 'input ltr', id: 'fJob', inputmode: 'numeric', maxlength: '4', required: true, placeholder: '0000' });
+      const name = h('input', { class: 'input', id: 'fName', maxlength: '80', required: true });
+      const dept = h('input', { class: 'input', id: 'fDept', maxlength: '80' });
+      const active = h('input', { type: 'checkbox' });
+      jobNo.value = emp ? emp.jobNo : '';
+      name.value = emp ? emp.name : '';
+      dept.value = emp ? emp.dept || '' : '';
+      active.checked = emp ? emp.active !== false : true;     // الموظف الجديد نشط افتراضياً
+      jobNo.addEventListener('input', () => { jobNo.value = toDigits(jobNo.value).replace(/\D/g, '').slice(0, 4); });
+      const err = h('div', { class: 'err-msg', role: 'alert' });
+      const saveBtn = h('button', { class: 'btn', type: 'submit', text: emp ? 'حفظ التعديل' : 'إضافة' });
+      const form = h('form', { autocomplete: 'off' },
+        h('div', { class: 'field' }, h('label', { for: 'fJob' }, 'الرقم الوظيفي ', h('small', { text: '(4 أرقام)' })), jobNo),
+        h('div', { class: 'field' }, h('label', { for: 'fName', text: 'الاسم' }), name),
+        h('div', { class: 'field' }, h('label', { for: 'fDept' }, 'القسم ', h('small', { text: '(اختياري)' })), dept),
+        h('label', { class: 'check-row' }, active, 'نشط (يقدر يرفع فواتير)'),
+        err,
+        h('div', { class: 'modal-actions' }, h('button', { class: 'btn ghost', type: 'button', text: 'إلغاء', onclick: close }), saveBtn));
+      form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        err.textContent = '';
+        if (!/^\d{4}$/.test(jobNo.value)) { err.textContent = 'الرقم الوظيفي لازم يكون 4 أرقام'; jobNo.focus(); return; }
+        if (name.value.trim().length < 2) { err.textContent = 'اكتب اسم الموظف'; name.focus(); return; }
+        setBtnBusy(saveBtn, true);
+        try {
+          await api('adminSaveEmployee', { jobNo: jobNo.value, name: name.value, dept: dept.value, active: active.checked }, emp ? emp.jobNo : '');
+          close();
+          await loadEmployees();
+          toast(emp ? 'تم حفظ التعديل' : 'تمت إضافة الموظف');
+        } catch (ex) { err.textContent = ex.message; }
+        finally { setBtnBusy(saveBtn, false); }
+      });
+      m.append(h('h3', { text: emp ? 'تعديل موظف' : 'إضافة موظف' }), h('p', { class: 'desc', text: 'التغيير يطبّق على صفحة الموظفين فوراً.' }), form);
+    });
+  }
+
+  async function deleteEmployee(e) {
+    const ok = await confirmBox('حذف ' + e.name + '؟', 'الموظف ما راح يقدر يرفع فواتير. فواتيره السابقة تبقى محفوظة. لو تبغى توقفه مؤقتاً استخدم مفتاح الحالة بدل الحذف.', 'حذف', true);
+    if (!ok) return;
+    try {
+      await api('adminDeleteEmployee', e.jobNo);
+      state.employees = state.employees.filter((x) => x.jobNo !== e.jobNo);
+      renderEmployees();
+      toast('تم حذف ' + e.name);
+    } catch (err) { toast(err.message, true); }
+  }
+
+  function importForm() {
+    openModal((m, close) => {
+      const ta = h('textarea', { class: 'input', style: 'min-height:180px; direction:rtl', placeholder: '1001\tأحمد محمد\tالمبيعات\n1002, سارة علي, المحاسبة' });
+      const result = h('div');
+      const btn = h('button', { class: 'btn', type: 'button', text: 'استيراد' });
+      btn.addEventListener('click', async () => {
+        if (!ta.value.trim()) { ta.focus(); return; }
+        setBtnBusy(btn, true, 'جاري الاستيراد…');
+        result.textContent = '';
+        try {
+          const res = await api('adminImportEmployees', ta.value);
+          const box = h('div', { class: 'result-box' },
+            h('div', { text: '✓ أُضيف ' + res.added + ' · تم تحديث ' + res.updated }),
+            res.errorCount ? h('div', { style: 'color:var(--danger); margin-top:4px', text: res.errorCount + ' سطر فيه مشكلة:' }) : null,
+            (res.errors || []).map((x) => h('div', { class: 'muted', text: '• ' + x })));
+          result.append(box);
+          state.employees = null;
+          await loadEmployees();
+          if (!res.errorCount) setTimeout(close, 900);
+        } catch (ex) { result.append(h('div', { class: 'err-msg', text: ex.message })); }
+        finally { setBtnBusy(btn, false); }
+      });
+      m.append(
+        h('h3', { text: 'استيراد موظفين' }),
+        h('p', { class: 'desc', text: 'كل سطر: الرقم الوظيفي، الاسم، القسم، نشط (اختياري). تقدر تنسخ الأعمدة مباشرة من Excel أو Google Sheets وتلصقها هنا. الموظف الموجود يتحدّث بياناته.' }),
+        ta, result,
+        h('div', { class: 'modal-actions', style: 'margin-top:14px' }, h('button', { class: 'btn ghost', type: 'button', text: 'إغلاق', onclick: close }), btn));
+    });
+  }
+
+  /* ═════════ الإعدادات والأمان ═════════ */
+  $('copyUrl').addEventListener('click', (e) => { if (state.appUrl) copyText(state.appUrl, e.currentTarget); });
+
+  async function loadSecurity() {
+    const ul = $('secList');
+    try {
+      const res = await api('adminSecurityLog');
+      ul.textContent = '';
+      if (!res.events.length) { ul.append(h('li', { class: 'muted', text: 'ما فيه أحداث — كل شيء تمام ✓' })); return; }
+      res.events.forEach((ev) => ul.append(h('li', null, h('span', { class: 'dot' }), h('div', null, h('div', { text: ev.msg }), h('div', { class: 'when', text: fmtDate(ev.at) })))));
+    } catch (err) { /* تمت معالجته في api */ }
+  }
+
+  $('clearSec').addEventListener('click', async () => {
+    if (!(await confirmBox('مسح سجل الأمان؟', 'راح تنحذف كل الأحداث المسجلة.', 'مسح', true))) return;
+    try {
+      await api('adminClearSecurityLog');
+      $('secBadge').classList.add('hidden');
+      await loadSecurity();
+    } catch (err) { toast(err.message, true); }
+  });
+
+  $('pwForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const err = $('pwErr'), btn = $('pwBtn');
+    err.textContent = '';
+    const o = $('pwOld').value, n = $('pwNew').value, n2 = $('pwNew2').value;
+    if (n.length < 8) { err.textContent = 'كلمة المرور الجديدة لازم 8 أحرف على الأقل'; return; }
+    if (n !== n2) { err.textContent = 'التأكيد ما يطابق كلمة المرور الجديدة'; return; }
+    setBtnBusy(btn, true);
+    try {
+      const res = await api('adminChangePassword', o, n);
+      state.token = res.token;
+      try { sessionStorage.setItem('inv_admin', res.token); } catch (_) {}
+      e.target.reset();
+      toast('تم تغيير كلمة المرور ✓');
+      loadSecurity();
+    } catch (ex) { err.textContent = ex.message; }
+    finally { setBtnBusy(btn, false); }
+  });
+
+  /* ═════════ تحديث تلقائي لما الموظف يرفع فاتورة (النظام المحلي) ═════════ */
+  let liveTimer = null;
+  function liveRefresh() {
+    if (!state.token || IS_GAS) return;
+    clearTimeout(liveTimer);
+    liveTimer = setTimeout(async () => {
+      const before = state.invoices.length, viewing = state.month;
+      await loadOverview(viewing);
+      if (state.invoices.length > before && viewing === state.month) toast('📥 وصلت فاتورة جديدة');
+    }, 250);
+  }
+  if (!IS_GAS) {
+    try { new BroadcastChannel('invoice-system').onmessage = liveRefresh; } catch (_) {}
+    window.addEventListener('storage', (e) => { if (e.key === 'inv_changed') liveRefresh(); });
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) liveRefresh(); });
+  }
+
+  /* ═════════ بدء ═════════ */
+  (async () => {
+    let saved = null;
+    try { saved = sessionStorage.getItem('inv_admin'); } catch (_) {}
+    if (!saved) {
+      if (!IS_GAS) {
+        const st = await call('adminStatus');
+        if (st && !st.ok) { showLogin(st.message); return; }
+        showLogin('', !!(st && st.needsSetup));
+        return;
+      }
+      showLogin('');
+      return;
+    }
+    state.token = saved;
+    try {
+      const res = await call('adminPing', saved);
+      if (res && res.ok) { await enterApp(); return; }
+    } catch (_) {}
+    logout('انتهت الجلسة، سجّل الدخول من جديد');
+  })();
+})();
+</script>
+</body>
+</html>
