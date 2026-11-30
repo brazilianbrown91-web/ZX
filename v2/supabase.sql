@@ -1,8 +1,20 @@
 -- ═══════════════════════════════════════════════════════════════════════
---  نظام الفواتير — قاعدة بيانات Supabase
+--  نظام الفواتير — قاعدة بيانات Supabase  (الإصدار 3: تقوية أمنية)
 --  الطريقة: Supabase ← SQL Editor ← New query ← الصق الملف كامل ← Run
---  آمن تشغيله أكثر من مرة (ما يمسح أي بيانات موجودة).
+--  آمن تشغيله أكثر من مرة، ويحافظ على كل الموظفين والفواتير الموجودة.
+--
+--  الجديد في الإصدار 3:
+--   • دخول الموظف = الرقم الوظيفي + رمز سري (6 أرقام) مخزّن بـ bcrypt
+--   • قفل حساب الموظف 15 دقيقة بعد 5 محاولات خاطئة (ما يعتمد على المتصفح)
+--   • حد محاولات حسب عنوان IP الحقيقي + حد عام للنظام كله
+--   • توكنات الجلسات مخزنة كـ SHA-256 (حتى لو انكشف الجدول ما تنسرق جلسة)
+--   • إنهاء الجلسة فعلياً عند الخروج، وإلغاء كل الجلسات عند تغيير الرمز
+--   • تفعيل المسؤول الأول يحتاج "رمز تفعيل" يظهر لك هنا فقط
+--   • الإدارة ما تقدر تقرأ الرمز المشفّر (صلاحيات على مستوى العمود)
+--   • سجل أمني أوسع (قفل حسابات، حظر IP، تغيير رموز، دخول المسؤول)
 -- ═══════════════════════════════════════════════════════════════════════
+
+create extension if not exists pgcrypto with schema extensions;
 
 -- ───────────── الجداول ─────────────
 create table if not exists public.employees (
@@ -13,6 +25,11 @@ create table if not exists public.employees (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
+alter table public.employees
+  add column if not exists pin_hash     text,
+  add column if not exists pin_set_at   timestamptz,
+  add column if not exists failed_pins  int not null default 0,
+  add column if not exists locked_until timestamptz;
 
 create table if not exists public.invoices (
   id          text primary key,
@@ -34,12 +51,12 @@ create table if not exists public.invoices (
   admin_note  text not null default '' check (char_length(admin_note) <= 1000),
   updated_at  timestamptz not null default now()
 );
--- منع تكرار نفس رقم الفاتورة لنفس الموظف في نفس الشهر (حتى لو انرفعت بنفس اللحظة)
 create unique index if not exists invoices_no_dup on public.invoices (month, job_no, invoice_key) where invoice_key <> '';
 create index if not exists invoices_by_month on public.invoices (month, created_at desc);
 
 create table if not exists public.month_seq     (month text primary key, seq int not null default 0);
 create table if not exists public.emp_sessions  (token text primary key, job_no text not null, expires_at timestamptz not null);
+create index if not exists emp_sessions_by_job on public.emp_sessions (job_no);
 create table if not exists public.upload_slots  (key text primary key, job_no text not null, path text not null unique,
                                                  file_type text not null, expires_at timestamptz not null, used boolean not null default false);
 create table if not exists public.rate_limits   (key text primary key, fails int not null default 0,
@@ -47,8 +64,8 @@ create table if not exists public.rate_limits   (key text primary key, fails int
 create table if not exists public.security_log  (id bigserial primary key, at timestamptz not null default now(), msg text not null);
 create table if not exists public.admins        (user_id uuid primary key references auth.users (id) on delete cascade,
                                                  created_at timestamptz not null default now());
+create table if not exists public.app_config    (key text primary key, value text not null);
 
--- كل الجداول مقفلة افتراضياً (RLS) — الموظفين يوصلون فقط عن طريق الدوال تحت
 alter table public.employees    enable row level security;
 alter table public.invoices     enable row level security;
 alter table public.month_seq    enable row level security;
@@ -57,13 +74,37 @@ alter table public.upload_slots enable row level security;
 alter table public.rate_limits  enable row level security;
 alter table public.security_log enable row level security;
 alter table public.admins       enable row level security;
+alter table public.app_config   enable row level security;
+
+-- رمز تفعيل المسؤول الأول (يتولد مرة وحدة، ويظهر في نتيجة هذا الملف فقط)
+insert into public.app_config (key, value)
+values ('admin_setup_code', upper(substr(replace(gen_random_uuid()::text, '-', ''), 1, 12)))
+on conflict (key) do nothing;
+
+-- ترقية الجلسات القديمة (كانت مخزنة بدون تشفير) — تُنفذ مرة وحدة فقط
+do $$
+begin
+  if not exists (select 1 from public.app_config where key = 'sessions_hashed') then
+    delete from public.emp_sessions;
+    insert into public.app_config (key, value) values ('sessions_hashed', now()::text);
+  end if;
+end $$;
 
 -- ───────────── دوال مساعدة ─────────────
 create or replace function public.touch_updated_at() returns trigger language plpgsql as $$
 begin new.updated_at := now(); return new; end $$;
 
+-- الموظفين: نحدّث "آخر تعديل" فقط لما تتغير البيانات الأساسية (مو مع كل محاولة دخول)
+create or replace function public.touch_employee() returns trigger language plpgsql as $$
+begin
+  if (new.job_no, new.name, new.dept, new.active) is distinct from (old.job_no, old.name, old.dept, old.active) then
+    new.updated_at := now();
+  end if;
+  return new;
+end $$;
+
 drop trigger if exists employees_touch on public.employees;
-create trigger employees_touch before update on public.employees for each row execute function public.touch_updated_at();
+create trigger employees_touch before update on public.employees for each row execute function public.touch_employee();
 drop trigger if exists invoices_touch on public.invoices;
 create trigger invoices_touch before update on public.invoices for each row execute function public.touch_updated_at();
 
@@ -77,13 +118,11 @@ language sql immutable as $$
   select jsonb_build_object('ok', false, 'message', p_msg, 'code', p_code);
 $$;
 
--- أرقام عربية/فارسية ← إنجليزية
 create or replace function public._digits(p text) returns text
 language sql immutable as $$
   select btrim(translate(coalesce(p, ''), '٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹', '01234567890123456789'));
 $$;
 
--- سطر واحد بدون رموز تحكم
 create or replace function public._line(p text) returns text
 language sql immutable as $$
   select btrim(regexp_replace(regexp_replace(coalesce(p, ''), '[[:cntrl:]]+', ' ', 'g'), '\s+', ' ', 'g'));
@@ -96,7 +135,12 @@ $$;
 
 create or replace function public._token() returns text
 language sql volatile as $$
-  select replace(gen_random_uuid()::text, '-', '') || replace(gen_random_uuid()::text, '-', '');
+  select encode(extensions.gen_random_bytes(32), 'hex');
+$$;
+
+create or replace function public._hash_token(p text) returns text
+language sql immutable as $$
+  select encode(extensions.digest(coalesce(p, ''), 'sha256'), 'hex');
 $$;
 
 create or replace function public._riyadh_month(p timestamptz default now()) returns text
@@ -104,14 +148,28 @@ language sql stable as $$
   select to_char(p at time zone 'Asia/Riyadh', 'YYYY-MM');
 $$;
 
--- حد المحاولات الخاطئة: يرجّع الدقائق المتبقية للحظر (0 = غير محظور)
+-- عنوان IP الحقيقي للطلب (من ترويسات Supabase، ما يقدر المتصفح يزوّره)
+create or replace function public._client_ip() returns text
+language plpgsql stable as $$
+declare h json; v text;
+begin
+  begin
+    h := nullif(current_setting('request.headers', true), '')::json;
+  exception when others then
+    h := null;
+  end;
+  v := btrim(coalesce(h ->> 'cf-connecting-ip',
+                      nullif(split_part(coalesce(h ->> 'x-forwarded-for', ''), ',', 1), ''),
+                      h ->> 'x-real-ip', ''));
+  return case when v ~ '^[0-9a-fA-F:.]{3,45}$' then v else 'unknown' end;
+end $$;
+
 create or replace function public._rl_blocked(p_key text) returns int
 language sql stable security definer set search_path = public as $$
   select coalesce((select ceil(extract(epoch from (blocked_until - now())) / 60)::int
                    from public.rate_limits where key = p_key and blocked_until > now()), 0);
 $$;
 
--- يسجّل محاولة خاطئة ويرجّع عدد المحاولات المتبقية (0 = انحظر الحين)
 create or replace function public._rl_fail(p_key text, p_max int, p_block_min int, p_window_min int) returns int
 language plpgsql security definer set search_path = public as $$
 declare v_fails int;
@@ -128,52 +186,103 @@ begin
   return p_max - v_fails;
 end $$;
 
--- الموظف صاحب الجلسة (null لو الجلسة منتهية أو الموظف موقوف)
+-- الموظف صاحب الجلسة (التوكن يُقارن بعد تشفيره)
 create or replace function public._session_emp(p_token text) returns public.employees
 language sql stable security definer set search_path = public as $$
   select e.* from public.emp_sessions s join public.employees e on e.job_no = s.job_no
-  where s.token = p_token and s.expires_at > now() and e.active limit 1;
+  where s.token = public._hash_token(p_token) and s.expires_at > now() and e.active limit 1;
 $$;
 
--- تستخدمها سياسة التخزين: يسمح برفع الملف فقط لمسار محجوز مسبقاً وصالح
 create or replace function public.upload_slot_ok(p_name text) returns boolean
 language sql stable security definer set search_path = public as $$
   select exists (select 1 from public.upload_slots where path = p_name and not used and expires_at > now());
 $$;
 
+-- رمز ضعيف = أرقام متكررة أو متسلسلة
+create or replace function public._weak_pin(p text) returns boolean
+language sql immutable as $$
+  select p ~ '^([0-9])\1{5}$' or position(p in '01234567890') > 0 or position(p in '09876543210') > 0;
+$$;
+
+create or replace function public._random_pin() returns text
+language plpgsql volatile as $$
+declare v text;
+begin
+  loop
+    v := lpad(((('x' || encode(extensions.gen_random_bytes(4), 'hex'))::bit(32)::bigint) % 1000000)::text, 6, '0');
+    exit when not public._weak_pin(v);
+  end loop;
+  return v;
+end $$;
+
 -- ───────────── API الموظفين ─────────────
+-- الطريقة القديمة (رقم وظيفي فقط) متوقفة
 create or replace function public.lookup_employee(p_job_no text, p_cid text default '') returns jsonb
+language sql stable as $$
+  select public._fail('تم تحديث النظام — حدّث الصفحة وأدخل رمزك السري', 'UPGRADE');
+$$;
+
+create or replace function public.employee_login(p_job_no text, p_pin text, p_cid text default '') returns jsonb
 language plpgsql security definer set search_path = public as $$
 declare
-  v_cid  text := case when coalesce(p_cid, '') ~ '^[a-f0-9]{12,64}$' then p_cid else 'anon' end;
+  v_ip   text := public._client_ip();
   v_job  text := public._digits(p_job_no);
+  v_pin  text := public._digits(p_pin);
   v_min  int;
-  v_left int;
   v_tok  text;
+  v_ok   boolean := false;
+  v_has  boolean;
   e      public.employees;
+  c_msg  constant text := 'الرقم الوظيفي أو الرمز السري غير صحيح';
 begin
-  v_min := public._rl_blocked('lookup:all');
-  if v_min > 0 then return public._fail('تم إيقاف التحقق مؤقتاً بسبب محاولات كثيرة، حاول بعد ' || v_min || ' دقيقة', 'BLOCKED'); end if;
-  v_min := public._rl_blocked('lookup:' || v_cid);
-  if v_min > 0 then return public._fail('محاولات خاطئة كثيرة، حاول بعد ' || v_min || ' دقيقة', 'BLOCKED'); end if;
+  v_min := public._rl_blocked('login:all');
+  if v_min > 0 then return public._fail('تم إيقاف الدخول مؤقتاً بسبب محاولات كثيرة، حاول بعد ' || v_min || ' دقيقة', 'BLOCKED'); end if;
+  v_min := public._rl_blocked('login:ip:' || v_ip);
+  if v_min > 0 then return public._fail('محاولات خاطئة كثيرة من هذا الجهاز، حاول بعد ' || v_min || ' دقيقة', 'BLOCKED'); end if;
 
-  if v_job !~ '^[0-9]{4}$' then return public._fail('الرقم الوظيفي لازم يكون 4 أرقام'); end if;
-
-  select * into e from public.employees where job_no = v_job and active;
-  if not found then
-    v_left := public._rl_fail('lookup:' || v_cid, 5, 15, 15);
-    if public._rl_fail('lookup:all', 60, 30, 10) = 0 then
-      insert into public.security_log (msg) values ('محاولات خاطئة كثيرة على الأرقام الوظيفية — تم إيقاف التحقق 30 دقيقة');
-    end if;
-    if v_left = 0 then return public._fail('محاولات خاطئة كثيرة، حاول بعد 15 دقيقة', 'BLOCKED'); end if;
-    return public._fail('الرقم الوظيفي غير موجود أو غير مفعّل'
-      || case when v_left <= 2 then ' (باقي ' || v_left || ' محاولة)' else '' end);
+  if v_job !~ '^[0-9]{4}$' or v_pin !~ '^[0-9]{6}$' then
+    return public._fail('أدخل الرقم الوظيفي (4 أرقام) والرمز السري (6 أرقام)');
   end if;
 
-  delete from public.rate_limits where key = 'lookup:' || v_cid;
+  select * into e from public.employees where job_no = v_job for update;
+  v_has := found;
+
+  if v_has and e.locked_until > now() then
+    return public._fail('الحساب مقفل مؤقتاً بسبب محاولات خاطئة، حاول بعد '
+      || ceil(extract(epoch from (e.locked_until - now())) / 60)::int || ' دقيقة', 'LOCKED');
+  end if;
+
+  if v_has and e.active and e.pin_hash is not null then
+    v_ok := e.pin_hash = extensions.crypt(v_pin, e.pin_hash);
+  else
+    perform extensions.crypt(v_pin, extensions.gen_salt('bf', 10));   -- نفس الوقت تقريباً ← ما ينكشف وجود الرقم
+  end if;
+
+  if not v_ok then
+    if v_has then
+      if e.failed_pins + 1 >= 5 then
+        update public.employees set failed_pins = 0, locked_until = now() + interval '15 minutes' where job_no = e.job_no;
+        insert into public.security_log (msg) values ('تم قفل حساب الموظف ' || e.job_no || ' لمدة 15 دقيقة بعد 5 محاولات خاطئة (IP: ' || v_ip || ')');
+      else
+        update public.employees set failed_pins = e.failed_pins + 1 where job_no = e.job_no;
+      end if;
+    end if;
+    if public._rl_fail('login:ip:' || v_ip, 20, 30, 15) = 0 then
+      insert into public.security_log (msg) values ('حظر الجهاز ' || v_ip || ' لمدة 30 دقيقة بعد 20 محاولة دخول خاطئة');
+    end if;
+    if public._rl_fail('login:all', 150, 15, 10) = 0 then
+      insert into public.security_log (msg) values ('محاولات دخول خاطئة كثيرة على النظام — تم إيقاف الدخول 15 دقيقة');
+    end if;
+    return public._fail(c_msg);
+  end if;
+
+  if e.failed_pins <> 0 or e.locked_until is not null then
+    update public.employees set failed_pins = 0, locked_until = null where job_no = e.job_no;
+  end if;
   delete from public.emp_sessions where expires_at < now();
   v_tok := public._token();
-  insert into public.emp_sessions (token, job_no, expires_at) values (v_tok, e.job_no, now() + interval '12 hours');
+  insert into public.emp_sessions (token, job_no, expires_at)
+  values (public._hash_token(v_tok), e.job_no, now() + interval '12 hours');
   return jsonb_build_object('ok', true, 'jobNo', e.job_no, 'name', e.name, 'dept', e.dept, 'token', v_tok);
 end $$;
 
@@ -182,11 +291,18 @@ language plpgsql security definer set search_path = public as $$
 declare e public.employees;
 begin
   e := public._session_emp(p_token);
-  if e.job_no is null then return public._fail('انتهت الجلسة، أدخل رقمك الوظيفي', 'SESSION'); end if;
+  if e.job_no is null then return public._fail('انتهت الجلسة، سجّل دخولك من جديد', 'SESSION'); end if;
   return jsonb_build_object('ok', true, 'jobNo', e.job_no, 'name', e.name, 'dept', e.dept, 'token', p_token);
 end $$;
 
--- حجز مسار لرفع ملف (صالح 15 دقيقة، ولمرة وحدة)
+-- تسجيل خروج حقيقي: يحذف الجلسة من الخادم
+create or replace function public.end_session(p_token text) returns jsonb
+language plpgsql security definer set search_path = public as $$
+begin
+  delete from public.emp_sessions where token = public._hash_token(p_token);
+  return jsonb_build_object('ok', true);
+end $$;
+
 create or replace function public.create_upload(p_token text, p_type text, p_size bigint, p_invoice_no text default '') returns jsonb
 language plpgsql security definer set search_path = public as $$
 declare
@@ -198,7 +314,7 @@ declare
   v_path  text;
 begin
   e := public._session_emp(p_token);
-  if e.job_no is null then return public._fail('انتهت الجلسة، أدخل رقمك الوظيفي من جديد', 'SESSION'); end if;
+  if e.job_no is null then return public._fail('انتهت الجلسة، سجّل دخولك من جديد', 'SESSION'); end if;
 
   v_ext := case p_type when 'application/pdf' then 'pdf' when 'image/jpeg' then 'jpg' when 'image/png' then 'png'
                        when 'image/webp' then 'webp' when 'image/heic' then 'heic' when 'image/heif' then 'heif' end;
@@ -244,7 +360,7 @@ declare
   v_fname  text;
 begin
   e := public._session_emp(p_token);
-  if e.job_no is null then return public._fail('انتهت الجلسة، أدخل رقمك الوظيفي من جديد', 'SESSION'); end if;
+  if e.job_no is null then return public._fail('انتهت الجلسة، سجّل دخولك من جديد', 'SESSION'); end if;
   v_key := public._invoice_key(v_no);
 
   if v_amt_s <> '' then
@@ -268,7 +384,6 @@ begin
     return public._fail('رقم الفاتورة ' || v_no || ' مرفوع مسبقاً هذا الشهر');
   end if;
 
-  -- عدّاد ثابت لكل شهر ← رقم المرجع ما يتكرر حتى لو انحذفت فواتير
   insert into public.month_seq as m (month, seq) values (v_month, 1)
   on conflict (month) do update set seq = m.seq + 1
   returning seq into v_seq;
@@ -296,17 +411,38 @@ exception when unique_violation then
 end $$;
 
 -- ───────────── API الإدارة ─────────────
--- أول حساب يسجل دخول للوحة الإدارة يصير هو المسؤول، وبعدها ما أحد ثاني يقدر
-create or replace function public.claim_admin() returns boolean
+-- هل النظام ما زال بدون مسؤول؟ (عشان صفحة الدخول تطلب رمز التفعيل)
+create or replace function public.admin_setup_needed() returns boolean
+language sql stable security definer set search_path = public as $$
+  select not exists (select 1 from public.admins);
+$$;
+
+-- المسؤول الأول يحتاج رمز التفعيل اللي يظهر في نتيجة هذا الملف (ما يقدر أحد من برا يعرفه)
+drop function if exists public.claim_admin();
+create or replace function public.claim_admin(p_code text default null) returns boolean
 language plpgsql security definer set search_path = public as $$
+declare v_ip text := public._client_ip();
 begin
   if auth.uid() is null then return false; end if;
   lock table public.admins in exclusive mode;
-  if not exists (select 1 from public.admins) then
-    insert into public.admins (user_id) values (auth.uid());
-    insert into public.security_log (msg) values ('تم تعيين أول مسؤول للنظام');
+  if exists (select 1 from public.admins where user_id = auth.uid()) then
+    insert into public.security_log (msg) values ('دخول المسؤول (IP: ' || v_ip || ')');
+    return true;
   end if;
-  return exists (select 1 from public.admins where user_id = auth.uid());
+  if exists (select 1 from public.admins) then
+    insert into public.security_log (msg) values ('محاولة دخول للوحة الإدارة بحساب غير مسؤول (IP: ' || v_ip || ')');
+    return false;
+  end if;
+  if p_code is null or btrim(p_code) = '' then return false; end if;
+  if public._rl_blocked('claim:' || v_ip) > 0 then return false; end if;
+  if upper(btrim(p_code)) <> (select value from public.app_config where key = 'admin_setup_code') then
+    perform public._rl_fail('claim:' || v_ip, 5, 60, 60);
+    insert into public.security_log (msg) values ('محاولة تفعيل مسؤول برمز تفعيل خاطئ (IP: ' || v_ip || ')');
+    return false;
+  end if;
+  insert into public.admins (user_id) values (auth.uid());
+  insert into public.security_log (msg) values ('تم تفعيل أول مسؤول للنظام (IP: ' || v_ip || ')');
+  return true;
 end $$;
 
 create or replace function public.admin_months() returns jsonb
@@ -314,6 +450,63 @@ language plpgsql stable security definer set search_path = public as $$
 begin
   if not public.is_admin() then raise exception 'not admin'; end if;
   return coalesce((select jsonb_agg(m order by m desc) from (select distinct month as m from public.invoices) x), '[]'::jsonb);
+end $$;
+
+-- تعيين رمز سري لموظف (يلغي كل جلساته المفتوحة)
+create or replace function public.admin_set_pin(p_job_no text, p_pin text) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare v_job text := public._digits(p_job_no); v_pin text := public._digits(p_pin);
+begin
+  if not public.is_admin() then raise exception 'not admin'; end if;
+  if v_pin !~ '^[0-9]{6}$' then return public._fail('الرمز السري لازم يكون 6 أرقام'); end if;
+  if public._weak_pin(v_pin) then return public._fail('الرمز سهل التخمين (أرقام متكررة أو متسلسلة) — اختر رمز ثاني'); end if;
+  update public.employees
+     set pin_hash = extensions.crypt(v_pin, extensions.gen_salt('bf', 10)), pin_set_at = now(), failed_pins = 0, locked_until = null
+   where job_no = v_job;
+  if not found then return public._fail('الموظف غير موجود'); end if;
+  delete from public.emp_sessions where job_no = v_job;
+  insert into public.security_log (msg) values ('تم تعيين رمز سري جديد للموظف ' || v_job);
+  return jsonb_build_object('ok', true);
+end $$;
+
+-- إنشاء رموز عشوائية لكل موظف نشط ما عنده رمز (ترجع الرموز مرة وحدة فقط)
+create or replace function public.admin_generate_missing_pins() returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare r record; v_pin text; v_out jsonb := '[]'::jsonb;
+begin
+  if not public.is_admin() then raise exception 'not admin'; end if;
+  for r in select job_no, name from public.employees where pin_hash is null and active order by job_no for update loop
+    v_pin := public._random_pin();
+    update public.employees set pin_hash = extensions.crypt(v_pin, extensions.gen_salt('bf', 10)), pin_set_at = now(),
+           failed_pins = 0, locked_until = null where job_no = r.job_no;
+    v_out := v_out || jsonb_build_object('jobNo', r.job_no, 'name', r.name, 'pin', v_pin);
+  end loop;
+  if jsonb_array_length(v_out) > 0 then
+    insert into public.security_log (msg) values ('تم إنشاء رموز سرية لـ ' || jsonb_array_length(v_out) || ' موظف');
+  end if;
+  return jsonb_build_object('ok', true, 'pins', v_out);
+end $$;
+
+create or replace function public.admin_unlock_employee(p_job_no text) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare v_job text := public._digits(p_job_no);
+begin
+  if not public.is_admin() then raise exception 'not admin'; end if;
+  update public.employees set failed_pins = 0, locked_until = null where job_no = v_job;
+  if not found then return public._fail('الموظف غير موجود'); end if;
+  insert into public.security_log (msg) values ('تم فك قفل حساب الموظف ' || v_job);
+  return jsonb_build_object('ok', true);
+end $$;
+
+create or replace function public.admin_revoke_sessions(p_job_no text) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare v_job text := public._digits(p_job_no); n int;
+begin
+  if not public.is_admin() then raise exception 'not admin'; end if;
+  delete from public.emp_sessions where job_no = v_job;
+  get diagnostics n = row_count;
+  insert into public.security_log (msg) values ('تم إنهاء ' || n || ' جلسة للموظف ' || v_job);
+  return jsonb_build_object('ok', true, 'count', n);
 end $$;
 
 -- ───────────── الصلاحيات ─────────────
@@ -333,10 +526,16 @@ create policy "admin log" on public.security_log for all to authenticated
   using (public.is_admin()) with check (public.is_admin());
 
 -- الدوال الداخلية ممنوعة من الاستدعاء المباشر
-revoke all on function public._rl_fail(text, int, int, int) from public, anon, authenticated;
-revoke all on function public._rl_blocked(text)            from public, anon, authenticated;
-revoke all on function public._session_emp(text)           from public, anon, authenticated;
-revoke all on function public._token()                     from public, anon, authenticated;
+revoke all on function public._rl_fail(text, int, int, int)  from public, anon, authenticated;
+revoke all on function public._rl_blocked(text)             from public, anon, authenticated;
+revoke all on function public._session_emp(text)            from public, anon, authenticated;
+revoke all on function public._token()                      from public, anon, authenticated;
+revoke all on function public._random_pin()                 from public, anon, authenticated;
+revoke all on function public._client_ip()                  from public, anon, authenticated;
+revoke all on function public.admin_set_pin(text, text)               from public, anon;
+revoke all on function public.admin_generate_missing_pins()           from public, anon;
+revoke all on function public.admin_unlock_employee(text)             from public, anon;
+revoke all on function public.admin_revoke_sessions(text)             from public, anon;
 
 -- ───────────── تخزين المرفقات ─────────────
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
@@ -351,34 +550,54 @@ drop policy if exists "invoices admin delete"    on storage.objects;
 drop policy if exists "invoices pending upload"  on storage.objects;
 create policy "invoices upload via slot" on storage.objects for insert to anon, authenticated
   with check (bucket_id = 'invoices' and public.upload_slot_ok(name));
--- يحتاجها الرفع داخلياً؛ تشمل فقط ملف لسا ما اكتمل حفظه، مساره عشوائي، وصالح 15 دقيقة
 create policy "invoices pending upload" on storage.objects for select to anon, authenticated
   using (bucket_id = 'invoices' and public.upload_slot_ok(name));
 create policy "invoices admin read"   on storage.objects for select to authenticated using (bucket_id = 'invoices' and public.is_admin());
 create policy "invoices admin delete" on storage.objects for delete to authenticated using (bucket_id = 'invoices' and public.is_admin());
 
 -- ───────────── فتح الدوال للموقع (Data API) ─────────────
--- المشاريع الجديدة في Supabase ممكن ما تعطي صلاحيات تلقائياً للجداول والدوال الجديدة
 grant usage on schema public to anon, authenticated;
-grant execute on function public.lookup_employee(text, text)          to anon, authenticated;
-grant execute on function public.resume_session(text)                 to anon, authenticated;
-grant execute on function public.create_upload(text, text, bigint, text) to anon, authenticated;
+grant execute on function public.lookup_employee(text, text)              to anon, authenticated;
+grant execute on function public.employee_login(text, text, text)         to anon, authenticated;
+grant execute on function public.resume_session(text)                     to anon, authenticated;
+grant execute on function public.end_session(text)                        to anon, authenticated;
+grant execute on function public.create_upload(text, text, bigint, text)  to anon, authenticated;
 grant execute on function public.submit_invoice(text, text, text, text, text, text, text) to anon, authenticated;
-grant execute on function public.upload_slot_ok(text)                 to anon, authenticated;
-grant execute on function public.is_admin()                           to anon, authenticated;
-grant execute on function public.claim_admin()                        to authenticated;
-grant execute on function public.admin_months()                       to authenticated;
--- الجداول: الإدارة فقط (والصلاحية الفعلية تتحدد بسياسات RLS فوق)
-grant select, insert, update, delete on public.employees, public.invoices, public.security_log to authenticated;
+grant execute on function public.upload_slot_ok(text)                     to anon, authenticated;
+grant execute on function public.is_admin()                               to anon, authenticated;
+grant execute on function public.admin_setup_needed()                     to authenticated;
+grant execute on function public.claim_admin(text)                        to authenticated;
+grant execute on function public.admin_months()                           to authenticated;
+grant execute on function public.admin_set_pin(text, text)                to authenticated;
+grant execute on function public.admin_generate_missing_pins()            to authenticated;
+grant execute on function public.admin_unlock_employee(text)              to authenticated;
+grant execute on function public.admin_revoke_sessions(text)              to authenticated;
+
+-- الفواتير والسجل: للإدارة فقط (والصلاحية الفعلية تتحدد بسياسات RLS فوق)
+revoke all on public.invoices, public.security_log from anon;
+grant select, insert, update, delete on public.invoices, public.security_log to authenticated;
 grant usage, select on sequence public.security_log_id_seq to authenticated;
 
--- تحديث قائمة الـ API فوراً
+-- الموظفين: الإدارة تشوف كل شيء ما عدا الرمز المشفّر، والرمز ما يتغير إلا عن طريق admin_set_pin
+revoke all on public.employees from anon, authenticated;
+grant select (job_no, name, dept, active, created_at, updated_at, pin_set_at, failed_pins, locked_until)
+  on public.employees to authenticated;
+grant insert (job_no, name, dept, active) on public.employees to authenticated;
+grant update (job_no, name, dept, active) on public.employees to authenticated;
+grant delete on public.employees to authenticated;
+
+-- الجداول الداخلية: ممنوعة تماماً من الموقع
+revoke all on public.emp_sessions, public.upload_slots, public.rate_limits, public.month_seq, public.admins, public.app_config
+  from anon, authenticated;
+
 notify pgrst, 'reload schema';
 
--- فحص سريع: كل القيم لازم تكون true
+-- ───────────── النتيجة ─────────────
 select
-  'تم تجهيز قاعدة البيانات ✓'                                                         as result,
-  exists (select 1 from pg_proc where proname = 'lookup_employee')                   as functions_ok,
-  exists (select 1 from pg_tables where schemaname = 'public' and tablename = 'employees') as tables_ok,
-  exists (select 1 from storage.buckets where id = 'invoices')                       as storage_ok,
-  has_function_privilege('anon', 'public.lookup_employee(text, text)', 'execute')    as api_ok;
+  'تم تجهيز قاعدة البيانات (الإصدار 3) ✓' as result,
+  case when exists (select 1 from public.admins)
+       then 'المسؤول مفعّل مسبقاً ✓'
+       else (select value from public.app_config where key = 'admin_setup_code') end as admin_setup_code,
+  (select count(*) from public.employees where pin_hash is null) as employees_without_pin,
+  exists (select 1 from storage.buckets where id = 'invoices') as storage_ok,
+  has_function_privilege('anon', 'public.employee_login(text, text, text)', 'execute') as api_ok;
