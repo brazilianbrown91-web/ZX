@@ -357,4 +357,28 @@ create policy "invoices pending upload" on storage.objects for select to anon, a
 create policy "invoices admin read"   on storage.objects for select to authenticated using (bucket_id = 'invoices' and public.is_admin());
 create policy "invoices admin delete" on storage.objects for delete to authenticated using (bucket_id = 'invoices' and public.is_admin());
 
-select 'تم تجهيز قاعدة البيانات ✓' as result;
+-- ───────────── فتح الدوال للموقع (Data API) ─────────────
+-- المشاريع الجديدة في Supabase ممكن ما تعطي صلاحيات تلقائياً للجداول والدوال الجديدة
+grant usage on schema public to anon, authenticated;
+grant execute on function public.lookup_employee(text, text)          to anon, authenticated;
+grant execute on function public.resume_session(text)                 to anon, authenticated;
+grant execute on function public.create_upload(text, text, bigint, text) to anon, authenticated;
+grant execute on function public.submit_invoice(text, text, text, text, text, text, text) to anon, authenticated;
+grant execute on function public.upload_slot_ok(text)                 to anon, authenticated;
+grant execute on function public.is_admin()                           to anon, authenticated;
+grant execute on function public.claim_admin()                        to authenticated;
+grant execute on function public.admin_months()                       to authenticated;
+-- الجداول: الإدارة فقط (والصلاحية الفعلية تتحدد بسياسات RLS فوق)
+grant select, insert, update, delete on public.employees, public.invoices, public.security_log to authenticated;
+grant usage, select on sequence public.security_log_id_seq to authenticated;
+
+-- تحديث قائمة الـ API فوراً
+notify pgrst, 'reload schema';
+
+-- فحص سريع: كل القيم لازم تكون true
+select
+  'تم تجهيز قاعدة البيانات ✓'                                                         as result,
+  exists (select 1 from pg_proc where proname = 'lookup_employee')                   as functions_ok,
+  exists (select 1 from pg_tables where schemaname = 'public' and tablename = 'employees') as tables_ok,
+  exists (select 1 from storage.buckets where id = 'invoices')                       as storage_ok,
+  has_function_privilege('anon', 'public.lookup_employee(text, text)', 'execute')    as api_ok;
