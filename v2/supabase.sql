@@ -14,10 +14,10 @@
 --   • سجل أمني أوسع (قفل حسابات، حظر IP، تغيير رموز، دخول المسؤول)
 --
 --  الجديد في الإصدار 4:
---   • إيميل لكل موظف: لما المدير يضيفه أو يعيّن له رمز سري، يوصله الرقم الوظيفي والرمز بالإيميل
---   • الدخول = الرقم الوظيفي + الرمز السري + رمز تحقق (6 أرقام) يوصل لإيميل الموظف
+--   • الدخول = الرقم الوظيفي ← رمز تحقق (6 أرقام) يوصل فوراً لإيميل الموظف ← دخول
 --     (الإرسال عن طريق pg_net ← Mailer.gs على Google Apps Script)
---   • لو الإيميل غير مفعّل، الدخول يرجع للرمز السري فقط
+--   • إيميل لكل موظف، ورسالة ترحيب برقمه الوظيفي لما المدير يضيفه
+--   • لو الإيميل غير مفعّل، الدخول يرجع للرمز السري (الطريقة القديمة)
 -- ═══════════════════════════════════════════════════════════════════════
 
 create extension if not exists pgcrypto with schema extensions;
@@ -345,7 +345,6 @@ language sql immutable as $$
               else left(p, 2) || '••••' || right(split_part(p, '@', 1), 2) || '@' || split_part(p, '@', 2) end;
 $$;
 
-drop function if exists public.request_otp(text, text);   -- (قديمة) صار الرمز ينرسل بعد الرمز السري فقط
 
 create or replace function public._mailer_ready() returns boolean
 language sql stable security definer set search_path = public as $$
@@ -433,7 +432,56 @@ begin
     'url', coalesce((select value from public.app_config where key = 'site_url'), '')));
 end $$;
 
--- الخطوة الأخيرة: يتحقق من رمز الإيميل ويفتح الجلسة (الرمز ينرسل فقط بعد الرمز السري الصحيح)
+-- الخطوة 1: الموظف يدخل رقمه الوظيفي ← يوصله رمز تحقق على إيميله فوراً
+-- (نفس الرد سواء الرقم موجود أو لا ← ما ينكشف وجود الرقم)
+create or replace function public.request_otp(p_job_no text, p_device text default '') returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare
+  v_ip  text := public._client_ip();
+  v_job text := public._digits(p_job_no);
+  v_min int;
+  v_res jsonb;
+  e     public.employees;
+begin
+  if not public._mailer_ready() then return public._fail('إرسال رمز التحقق غير مفعّل', 'MAILER'); end if;
+  v_min := public._rl_blocked('login:all');
+  if v_min > 0 then return public._fail('تم إيقاف الدخول مؤقتاً بسبب محاولات كثيرة، حاول بعد ' || v_min || ' دقيقة', 'BLOCKED'); end if;
+  v_min := greatest(public._rl_blocked('login:ip:' || v_ip), public._rl_blocked('otp:ip:' || v_ip));
+  if v_min > 0 then return public._fail('طلبات كثيرة من هذا الجهاز، حاول بعد ' || v_min || ' دقيقة', 'BLOCKED'); end if;
+  if v_job !~ '^[0-9]{4}$' then return public._fail('الرقم الوظيفي لازم يكون 4 أرقام'); end if;
+
+  select * into e from public.employees where job_no = v_job and active for update;
+  if not found then
+    if public._rl_fail('otp:ip:' || v_ip, 15, 60, 60) = 0 then
+      insert into public.security_log (msg) values ('حظر الجهاز ' || v_ip || ' ساعة بعد 15 طلب رمز تحقق');
+    end if;
+    return jsonb_build_object('ok', true, 'otp', true, 'email', '', 'cooldown', 60, 'ttl', 600);
+  end if;
+  if e.locked_until > now() then
+    return public._fail('الحساب مقفل مؤقتاً بسبب محاولات خاطئة، حاول بعد '
+      || ceil(extract(epoch from (e.locked_until - now())) / 60)::int || ' دقيقة', 'LOCKED');
+  end if;
+  v_res := public._issue_otp(e, p_device);
+  -- ما نرجع الإيميل المخفي ← الرد يبقى نفسه لكل الأرقام
+  return case when (v_res ->> 'ok')::boolean then v_res || jsonb_build_object('email', '') else v_res end;
+end $$;
+
+-- رسالة ترحيب للموظف برقمه الوظيفي ورابط الصفحة (من لوحة الإدارة)
+create or replace function public.admin_send_welcome(p_job_no text) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare e public.employees; v_sent boolean;
+begin
+  if not public.is_admin() then raise exception 'not admin'; end if;
+  select * into e from public.employees where job_no = public._digits(p_job_no);
+  if not found then return public._fail('الموظف غير موجود'); end if;
+  if e.email = '' then return jsonb_build_object('ok', true, 'emailed', false, 'email', ''); end if;
+  v_sent := public._send_mail(jsonb_build_object(
+    'type', 'welcome', 'to', e.email, 'jobNo', e.job_no, 'name', e.name, 'dept', e.dept,
+    'url', coalesce((select value from public.app_config where key = 'site_url'), '')));
+  return jsonb_build_object('ok', true, 'emailed', v_sent, 'email', e.email);
+end $$;
+
+-- الخطوة 2: يتحقق من رمز الإيميل ويفتح الجلسة
 create or replace function public.verify_otp(p_job_no text, p_code text, p_cid text default '') returns jsonb
 language plpgsql security definer set search_path = public as $$
 declare
@@ -746,6 +794,7 @@ revoke all on function public._token()                      from public, anon, a
 revoke all on function public._random_pin()                 from public, anon, authenticated;
 revoke all on function public._client_ip()                  from public, anon, authenticated;
 revoke all on function public.admin_reset_pin(text)                   from public, anon;
+revoke all on function public.admin_send_welcome(text)                from public, anon;
 revoke all on function public.admin_generate_missing_pins()           from public, anon;
 revoke all on function public.admin_unlock_employee(text)             from public, anon;
 revoke all on function public.admin_revoke_sessions(text)             from public, anon;
@@ -783,6 +832,8 @@ grant execute on function public.admin_setup_needed()                     to aut
 grant execute on function public.claim_admin(text)                        to authenticated;
 grant execute on function public.admin_months()                           to authenticated;
 grant execute on function public.admin_reset_pin(text)                    to authenticated;
+grant execute on function public.admin_send_welcome(text)                 to authenticated;
+grant execute on function public.request_otp(text, text)                  to anon, authenticated;
 grant execute on function public.admin_generate_missing_pins()            to authenticated;
 grant execute on function public.admin_unlock_employee(text)              to authenticated;
 grant execute on function public.admin_revoke_sessions(text)              to authenticated;

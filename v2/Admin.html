@@ -614,6 +614,7 @@
       }),
 
       adminResetPin: adm(async (sb, jobNo) => rpc('admin_reset_pin', { p_job_no: String(jobNo || '') })),
+      adminSendWelcome: adm(async (sb, jobNo) => rpc('admin_send_welcome', { p_job_no: String(jobNo || '') })),
       adminGeneratePins: adm(async () => rpc('admin_generate_missing_pins')),
       adminUnlockEmployee: adm(async (sb, jobNo) => rpc('admin_unlock_employee', { p_job_no: String(jobNo || '') })),
       adminRevokeSessions: adm(async (sb, jobNo) => rpc('admin_revoke_sessions', { p_job_no: String(jobNo || '') })),
@@ -1778,7 +1779,7 @@
   $('empSearch').addEventListener('input', (e) => { state.empQ = e.target.value; renderEmployees(); });
   $('addEmpBtn').addEventListener('click', () => employeeForm(null));
   $('importBtn').addEventListener('click', importForm);
-  if (SUPA) $('pinsBtn').classList.remove('hidden');
+  // الدخول صار برمز تحقق على الإيميل ← ما نحتاج زر الرموز السرية
 
   function renderEmployees() {
     const wrap = $('empTableWrap');
@@ -1804,27 +1805,27 @@
       });
       tbody.append(h('tr', null,
         h('td', { 'data-label': 'الرقم' }, h('span', { class: 'num', style: 'font-weight:600', text: e.jobNo })),
-        h('td', { 'data-label': 'الاسم', class: 'cell-name' }, e.name,
-          SUPA ? h('div', { class: 'ltr', style: 'font-size:12px; color:var(--muted); font-weight:400; margin-top:2px', text: e.email || 'بدون إيميل' }) : null),
+        h('td', { 'data-label': 'الاسم', class: 'cell-name', text: e.name }),
         h('td', { 'data-label': 'القسم', text: e.dept || '—' }),
         h('td', { 'data-label': 'الحالة' }, h('div', { style: 'display:flex; gap:8px; align-items:center' }, h('label', { class: 'switch' }, sw, h('span')), h('span', { class: 'pill ' + (e.active !== false ? 'approved' : 'off'), text: e.active !== false ? 'نشط' : 'موقوف' }))),
-        SUPA ? h('td', { 'data-label': 'الرمز السري' }, pinCell(e)) : null,
+        SUPA ? h('td', { 'data-label': 'الإيميل' }, loginCell(e)) : null,
         h('td', { class: 'no-label' }, h('div', { class: 'row-actions' },
-          SUPA ? h('button', { class: 'mini', type: 'button', title: 'الرمز السري', 'aria-label': 'الرمز السري لـ ' + e.name, html: ICON.key, onclick: () => pinForm(e) }) : null,
+          SUPA ? h('button', { class: 'mini', type: 'button', title: 'الدخول والجلسات', 'aria-label': 'الدخول والجلسات لـ ' + e.name, html: ICON.key, onclick: () => accessForm(e) }) : null,
           h('button', { class: 'mini', type: 'button', title: 'تعديل', 'aria-label': 'تعديل ' + e.name, html: ICON.edit, onclick: () => employeeForm(e) }),
           h('button', { class: 'mini del', type: 'button', title: 'حذف', 'aria-label': 'حذف ' + e.name, html: ICON.del, onclick: () => deleteEmployee(e) })))
       ));
     });
     const active = all.filter((e) => e.active !== false).length;
     wrap.append(
-      h('table', { class: 'rtable' }, h('thead', null, h('tr', null, ['الرقم الوظيفي', 'الاسم', 'القسم', 'الحالة'].concat(SUPA ? ['الرمز السري'] : [], ['']).map((t) => h('th', { text: t })))), tbody),
+      h('table', { class: 'rtable' }, h('thead', null, h('tr', null, ['الرقم الوظيفي', 'الاسم', 'القسم', 'الحالة'].concat(SUPA ? ['الإيميل'] : [], ['']).map((t) => h('th', { text: t })))), tbody),
       h('div', { class: 'table-foot', text: all.length + ' موظف · ' + active + ' نشط'
-        + (SUPA ? ' · ' + all.filter((e) => !e.hasPin).length + ' بدون رمز سري' : '') + (q ? ' · عرض ' + list.length : '') })
+        + (SUPA ? ' · ' + all.filter((e) => !e.email).length + ' بدون إيميل' : '') + (q ? ' · عرض ' + list.length : '') })
     );
   }
 
   /* ── الرموز السرية للموظفين ── */
-  function pinCell(e) {
+  // عمود الإيميل: الإيميل اللي يوصله رمز الدخول + حالة القفل
+  function loginCell(e) {
     if (e.lockedUntil) {
       return h('div', { style: 'display:flex; gap:6px; align-items:center; flex-wrap:wrap' },
         h('span', { class: 'pill rejected', text: 'مقفل حتى ' + fmtTime(e.lockedUntil) }),
@@ -1834,54 +1835,31 @@
           catch (err) { toast(err.message, true); ev.currentTarget.disabled = false; }
         } }));
     }
-    return e.hasPin ? h('span', { class: 'pill approved', text: 'مضبوط' }) : h('span', { class: 'pill new', text: 'بدون رمز' });
+    return e.email
+      ? h('span', { class: 'ltr', style: 'font-size:13px', text: e.email })
+      : h('span', { class: 'pill new', title: 'رمز الدخول بيوصل لإيميل الإدارة', text: 'بدون إيميل' });
   }
 
-  // نتيجة إرسال بيانات الدخول بالإيميل (من admin_set_pin)
-  const mailNote = (res, e) => res && res.emailed
-    ? h('p', { class: 'desc', style: 'color:var(--brand); font-weight:600', text: '📧 تم إرسال الرقم الوظيفي والرمز السري إلى ' + (res.email || e.email) })
-    : h('p', { class: 'desc', text: (e.email || (res && res.email))
-        ? '⚠️ ما انرسل الإيميل (إرسال الإيميلات غير مفعّل) — أعطه الرمز بنفسك.'
-        : 'ℹ️ الموظف ما عنده إيميل — أضف إيميله من ✏️ عشان توصله البيانات تلقائياً، أو أعطه الرمز بنفسك.' });
-
-  // الرمز السري: المدير ما يكتبه — النظام يولّده ويرسله لإيميل الموظف
-  function pinResult(res, e) {
-    return [
-      mailNote(res, e),
-      res.pin ? h('div', { class: 'pin-big', text: res.pin }) : null,
-      res.pin ? h('p', { class: 'desc', text: 'الرمز ما راح يظهر مرة ثانية.' }) : null
-    ];
-  }
-
-  function pinForm(e) {
+  // الدخول: رمز تحقق يوصل لإيميل الموظف تلقائياً — المدير يقدر بس يعيد رسالة الترحيب أو ينهي الجلسات
+  function accessForm(e) {
     openModal((m, close) => {
-      const body = h('div');
-      const genBtn = h('button', { class: 'btn', type: 'button', text: e.email ? 'إنشاء رمز جديد وإرساله بالإيميل' : 'إنشاء رمز جديد' });
-      genBtn.addEventListener('click', async () => {
-        setBtnBusy(genBtn, true, 'جاري الإنشاء…');
-        try {
-          const res = await api('adminResetPin', e.jobNo);
-          body.textContent = '';
-          const copyBtn = res.pin ? h('button', { class: 'btn ghost', type: 'button', text: 'نسخ', onclick: (x) => copyText(res.pin, x.currentTarget) }) : null;
-          body.append(...pinResult(res, e).filter(Boolean),
-            h('p', { class: 'desc', text: 'كل جلسات ' + e.name + ' المفتوحة انتهت.' }),
-            h('div', { class: 'modal-actions' }, copyBtn, h('button', { class: 'btn', type: 'button', text: 'تم', onclick: close })));
-          loadEmployees();
-        } catch (ex) { toast(ex.message, true); setBtnBusy(genBtn, false); }
-      });
+      const welcomeBtn = h('button', { class: 'btn ghost', type: 'button', text: 'إعادة إرسال رسالة الترحيب', disabled: !e.email, onclick: async (ev) => {
+        const b = ev.currentTarget; setBtnBusy(b, true, 'جاري الإرسال…');
+        try { const r = await api('adminSendWelcome', e.jobNo); toast(r.emailed ? 'تم الإرسال إلى ' + r.email : 'ما انرسلت (الإرسال متوقف)', !r.emailed); }
+        catch (ex) { toast(ex.message, true); }
+        finally { setBtnBusy(b, false); }
+      } });
       const revokeBtn = h('button', { class: 'btn danger-ghost', type: 'button', text: 'تسجيل خروجه من كل الأجهزة', onclick: async (ev) => {
         const b = ev.currentTarget; b.disabled = true;
         try { const r = await api('adminRevokeSessions', e.jobNo); toast('تم إنهاء ' + (r.count || 0) + ' جلسة'); }
         catch (ex) { toast(ex.message, true); }
         finally { b.disabled = false; }
       } });
-      body.append(
-        h('p', { class: 'desc', text: (e.hasPin ? 'الموظف عنده رمز سري مشفّر (ما يظهر لأحد). ' : 'هذا الموظف ما عنده رمز سري، فما يقدر يدخل للحين. ')
-          + 'الرمز الجديد يولّده النظام تلقائياً ويلغي القديم ويخرجه من كل الأجهزة.' }),
-        h('p', { class: 'desc', text: e.email ? '📧 يوصله على: ' + e.email : 'ℹ️ ما عنده إيميل — الرمز بيظهر لك هنا مرة وحدة عشان تعطيه له. أضف إيميله من ✏️ عشان يوصله تلقائياً.' }),
-        h('div', { class: 'modal-actions' }, h('button', { class: 'btn ghost', type: 'button', text: 'إلغاء', onclick: close }), genBtn),
-        h('div', { style: 'margin-top:14px; padding-top:12px; border-top:1px solid var(--line)' }, revokeBtn));
-      m.append(h('h3', { text: 'الرمز السري — ' + e.name + ' (' + e.jobNo + ')' }), body);
+      m.append(h('h3', { text: 'الدخول — ' + e.name + ' (' + e.jobNo + ')' }),
+        h('p', { class: 'desc', text: 'الموظف يدخل رقمه الوظيفي، ويوصله رمز تحقق من 6 أرقام على إيميله تلقائياً. ما فيه كلمة مرور.' }),
+        h('p', { class: 'desc', text: e.email ? '📧 الإيميل: ' + e.email : 'ℹ️ ما عنده إيميل — رمز دخوله بيوصل لإيميل الإدارة. أضف إيميله من ✏️.' }),
+        h('div', { class: 'modal-actions', style: 'justify-content:flex-start; flex-wrap:wrap' }, welcomeBtn, revokeBtn),
+        h('div', { class: 'modal-actions' }, h('button', { class: 'btn', type: 'button', text: 'تم', onclick: close })));
     });
   }
 
@@ -1935,7 +1913,7 @@
         h('div', { class: 'field' }, h('label', { for: 'fJob' }, 'الرقم الوظيفي ', h('small', { text: '(4 أرقام)' })), jobNo),
         h('div', { class: 'field' }, h('label', { for: 'fName', text: 'الاسم' }), name),
         h('div', { class: 'field' }, h('label', { for: 'fDept' }, 'القسم ', h('small', { text: '(اختياري)' })), dept),
-        SUPA ? h('div', { class: 'field' }, h('label', { for: 'fEmail' }, 'الإيميل ', h('small', { text: emp ? '(يوصله عليه رمز التحقق)' : '(يوصله عليه الرقم الوظيفي والرمز السري)' })), email) : null,
+        SUPA ? h('div', { class: 'field' }, h('label', { for: 'fEmail' }, 'الإيميل ', h('small', { text: '(يوصله عليه رمز الدخول)' })), email) : null,
         h('label', { class: 'check-row' }, active, 'نشط (يقدر يرفع فواتير)'),
         err,
         h('div', { class: 'modal-actions' }, h('button', { class: 'btn ghost', type: 'button', text: 'إلغاء', onclick: close }), saveBtn));
@@ -1949,18 +1927,14 @@
         setBtnBusy(saveBtn, true);
         try {
           const saved = await api('adminSaveEmployee', { jobNo: jobNo.value, name: name.value, dept: dept.value, active: active.checked, email: mail }, emp ? emp.jobNo : '');
-          // موظف جديد + عنده إيميل ← نولّد له رمز سري ونرسل له بياناته
+          // موظف جديد + عنده إيميل ← رسالة ترحيب برقمه الوظيفي ورابط الصفحة
           if (SUPA && !emp && mail && active.checked) {
             const e2 = (saved && saved.employee) || { jobNo: jobNo.value, name: name.value, email: mail };
             let res = null;
-            try { res = await api('adminResetPin', e2.jobNo); } catch (ex) { toast(ex.message, true); }
-            m.textContent = '';
-            const copyBtn = res && res.pin ? h('button', { class: 'btn ghost', type: 'button', text: 'نسخ الرمز', onclick: (x) => copyText(res.pin, x.currentTarget) }) : null;
-            m.append(h('h3', { text: 'تمت إضافة ' + e2.name + ' ✓' }),
-              ...(res ? pinResult(res, e2) : [h('p', { class: 'desc', text: 'تعذر إنشاء الرمز — اضغط 🔑 جنب الموظف.' })]).filter(Boolean),
-              h('p', { class: 'desc', text: 'الرقم الوظيفي: ' + e2.jobNo }),
-              h('div', { class: 'modal-actions' }, copyBtn, h('button', { class: 'btn', type: 'button', text: 'تم', onclick: close })));
+            try { res = await api('adminSendWelcome', e2.jobNo); } catch (ex) { toast(ex.message, true); }
+            close();
             await loadEmployees();
+            toast(res && res.emailed ? 'تمت إضافة ' + e2.name + ' ✓ وانرسل له رقمه الوظيفي على ' + mail : 'تمت إضافة ' + e2.name);
             return;
           }
           close();
@@ -1969,7 +1943,7 @@
         } catch (ex) { err.textContent = ex.message; }
         finally { setBtnBusy(saveBtn, false); }
       });
-      m.append(h('h3', { text: emp ? 'تعديل موظف' : 'إضافة موظف' }), h('p', { class: 'desc', text: 'التغيير يطبّق على صفحة الموظفين فوراً.' + (SUPA && !emp ? ' لو كتبت إيميله، يوصله الرقم الوظيفي والرمز السري تلقائياً.' : '') + '' }), form);
+      m.append(h('h3', { text: emp ? 'تعديل موظف' : 'إضافة موظف' }), h('p', { class: 'desc', text: 'التغيير يطبّق على صفحة الموظفين فوراً.' + (SUPA && !emp ? ' لو كتبت إيميله، يوصله رقمه الوظيفي ورابط الصفحة، ورمز الدخول بيوصله على نفس الإيميل.' : '') + '' }), form);
     });
   }
 

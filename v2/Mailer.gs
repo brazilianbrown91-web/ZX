@@ -1,8 +1,9 @@
 /**
  * Mailer.gs — يرسل إيميلات نظام الفواتير من Gmail حقك
  * ─────────────────────────────────────────────────
- *  • type = 'pin' ← للموظف: رقمه الوظيفي ورمزه السري (لما المدير يضيفه أو يعيّن رمز جديد)
- *  • type = 'otp' ← للموظف: رمز تحقق مؤقت وقت تسجيل الدخول
+ *  • type = 'otp'     ← للموظف: رمز تحقق مؤقت وقت تسجيل الدخول (بعد ما يدخل رقمه الوظيفي)
+ *  • type = 'welcome' ← للموظف: رقمه الوظيفي ورابط الصفحة (لما المدير يضيفه)
+ *  • type = 'pin'     ← (احتياطي) الرقم الوظيفي + رمز سري
  * Supabase يرسل الطلب لهذا السكربت (pg_net)، والسكربت يرسل الإيميل.
  *
  * التركيب (مرة وحدة):
@@ -43,9 +44,9 @@ function doPost(e) {
       return out_('recipient not allowed');
     }
 
-    const type = d.type === 'pin' ? 'pin' : 'otp';
-    const code = String(type === 'pin' ? d.pin : d.code || '');
-    if (!/^\d{6}$/.test(code)) return out_('bad code');
+    const type = d.type === 'pin' || d.type === 'welcome' ? d.type : 'otp';
+    const code = type === 'welcome' ? '' : String(type === 'pin' ? d.pin : d.code || '');
+    if (type !== 'welcome' && !/^\d{6}$/.test(code)) return out_('bad code');
 
     // نفس الطلب ما يرسل مرتين (لو انعاد الطلب)
     const cache = CacheService.getScriptCache();
@@ -58,7 +59,7 @@ function doPost(e) {
       device: clip_(d.device, 60) || 'متصفح ويب', ip: clip_(d.ip, 45), time: clip_(d.time, 40),
       url: /^https:\/\/[^\s"'<>]+$/.test(String(d.url || '')) ? String(d.url).slice(0, 200) : ''
     };
-    if (type === 'pin') sendCredentials_(to, code, info); else sendOtp_(to, code, info);
+    if (type === 'otp') sendOtp_(to, code, info); else sendCredentials_(to, code, info);
     return out_('sent');
   } catch (err) {
     console.error(err);
@@ -77,7 +78,7 @@ function testMail() {
     time: Utilities.formatDate(new Date(), 'Asia/Riyadh', 'yyyy/MM/dd — hh:mm a'),
     url: 'https://brazilianbrown91-web.github.io/ZX/'
   };
-  sendCredentials_(MAILER.TEST_TO, '583920', info);
+  sendCredentials_(MAILER.TEST_TO, '', info);   // ترحيب
   sendOtp_(MAILER.TEST_TO, '482917', info);
   Logger.log('تم الإرسال إلى ' + MAILER.TEST_TO + ' — المتبقي اليوم: ' + MailApp.getRemainingDailyQuota());
 }
@@ -102,15 +103,15 @@ function sendOtp_(to, code, info) {
 function sendCredentials_(to, pin, info) {
   MailApp.sendEmail({
     to: to,
-    subject: 'بيانات دخولك — ' + MAILER.APP_NAME,
+    subject: (pin ? 'بيانات دخولك — ' : 'أهلاً بك في ') + MAILER.APP_NAME,
     name: MAILER.APP_NAME,
     htmlBody: buildCredentialsEmail_(pin, info),
     body:
       'أهلاً ' + info.name + '،\n\n' +
       'الرقم الوظيفي: ' + info.jobNo + '\n' +
-      'الرمز السري: ' + pin + '\n' +
+      (pin ? 'الرمز السري: ' + pin + '\n' : '') +
       (info.url ? 'رابط رفع الفواتير: ' + info.url + '\n' : '') + '\n' +
-      'احتفظ بالرمز لنفسك ولا تشاركه مع أحد. وقت الدخول بيوصلك أيضاً رمز تحقق على هذا الإيميل.'
+      'وقت الدخول: أدخل رقمك الوظيفي، ويوصلك رمز تحقق على هذا الإيميل.'
   });
 }
 
@@ -144,22 +145,22 @@ function buildCredentialsEmail_(pin, info) {
       '</td></tr>'
     : '';
   return layout_({
-    preheader: 'رقمك الوظيفي ورمزك السري لنظام رفع الفواتير.',
-    icon: '&#128273;',
+    preheader: 'رقمك الوظيفي لنظام رفع الفواتير.',
+    icon: pin ? '&#128273;' : '&#128075;',
     title: 'أهلاً ' + esc_(info.name),
-    subtitle: 'تم تسجيلك في نظام رفع الفواتير.<br>هذي بيانات دخولك — احتفظ فيها لنفسك.',
+    subtitle: 'تم تسجيلك في نظام رفع الفواتير.',
     body:
       '<tr><td align="center" style="padding:8px 20px 0;">' +
-        label('الرقم الوظيفي') + digitBoxes_(info.jobNo, 'sm') +
-        label('الرمز السري') + digitBoxes_(pin, 'sm') +
+        label('رقمك الوظيفي') + digitBoxes_(info.jobNo, 'sm') +
+        (pin ? label('الرمز السري') + digitBoxes_(pin, 'sm') : '') +
       '</td></tr>' + button +
       '<tr><td class="px" style="padding:22px 40px 10px;">' +
         '<div style="font-family:' + F_ + ';font-size:13px;line-height:1.8;color:#7e879c;text-align:right;">' +
-          '• وقت الدخول: أدخل رقمك الوظيفي ثم الرمز السري، وبعدها يوصلك رمز تحقق على هذا الإيميل.<br>' +
-          '• لا تشارك الرمز السري مع أي أحد — الإدارة ما راح تطلبه منك.' +
+          '• وقت الدخول: أدخل رقمك الوظيفي، ويوصلك رمز تحقق من 6 أرقام على هذا الإيميل.<br>' +
+          '• لا تشارك رمز التحقق مع أي أحد — الإدارة ما راح تطلبه منك.' +
         '</div>' +
       '</td></tr>',
-    footer: 'وصلتك هذه الرسالة لأن الإدارة أضافتك أو عيّنت لك رمز سري جديد.'
+    footer: 'وصلتك هذه الرسالة لأن الإدارة أضافتك لنظام رفع الفواتير.'
   });
 }
 
