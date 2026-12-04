@@ -20,7 +20,7 @@
 
 const MAILER = {
   SECRET: 'الصق_mailer_secret_هنا',          // من نتيجة supabase.sql
-  ALLOWED_TO: ['t13531608@gmail.com'],        // ما يرسل لأي إيميل غير هذي (حماية لو انكشف السر)
+  ALLOWED_TO: ['brazilianbrown91@gmail.com'],        // ما يرسل لأي إيميل غير هذي (حماية لو انكشف السر)
   APP_NAME: 'رفع الفواتير',
   TTL_MIN: 10,                                // نفس صلاحية الرمز في supabase.sql
   MAX_AGE_SEC: 300                            // يرفض الطلبات الأقدم من 5 دقائق

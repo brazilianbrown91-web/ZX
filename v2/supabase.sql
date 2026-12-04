@@ -93,7 +93,8 @@ values ('admin_setup_code', upper(substr(replace(gen_random_uuid()::text, '-', '
 on conflict (key) do nothing;
 
 -- رمز التحقق بالإيميل: الإيميل اللي توصله الرموز + سر مشترك مع Mailer.gs
-insert into public.app_config (key, value) values ('otp_email', 't13531608@gmail.com') on conflict (key) do nothing;
+insert into public.app_config (key, value) values ('otp_email', 'brazilianbrown91@gmail.com') on conflict (key) do nothing;
+update public.app_config set value = 'brazilianbrown91@gmail.com' where key = 'otp_email' and value = 't13531608@gmail.com';
 insert into public.app_config (key, value)
 values ('mailer_secret', encode(extensions.gen_random_bytes(24), 'hex'))
 on conflict (key) do nothing;
