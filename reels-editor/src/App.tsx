@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { normalizeOverlay, normalizeProject, uid, type Overlay, type OverlayType, type Phrase, type Selection, type TrackKind, type Transcript } from "../shared/types";
-import { api, waitJob, type Job } from "./lib/api";
+import { api, waitJob, type Check, type Job } from "./lib/api";
 import { clock } from "./lib/clock";
 import { useProject } from "./lib/useProject";
 import { Player } from "./components/Player";
@@ -18,6 +18,14 @@ export default function App() {
   const [videoVersion, setVideoVersion] = useState(0);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const [checks, setChecks] = useState<Check[] | null>(null);
+  const [showChecks, setShowChecks] = useState(false);
+  const refreshChecks = useCallback(() => api.doctor().then(setChecks).catch(() => {}), []);
+  useEffect(() => {
+    refreshChecks();
+  }, [refreshChecks]);
+  const problem = (id: string) => checks?.find((c) => c.id === id && !c.ok);
+  const problems = (checks ?? []).filter((c) => !c.ok && c.id !== "video");
 
   const duration = project?.video.duration || videoRef.current?.duration || 0;
 
@@ -165,6 +173,8 @@ export default function App() {
 
   const doTranscribe = async () => {
     if (!project) return;
+    const w = problem("whisper");
+    if (w) return setToast({ text: `التفريغ غير جاهز: ${w.detail}\n← ${w.fix ?? ""}`, kind: "error" });
     if (project.words.length && !confirm("سيتم استبدال الترجمة الحالية بتفريغ جديد. متابعة؟")) return;
     const done = await runJob<Transcript>("transcribe", "تفريغ الكلام (Whisper)…", () => api.transcribe(project.video.src, project.language));
     if (!done?.result) return;
@@ -176,6 +186,8 @@ export default function App() {
   const doSuggest = async () => {
     if (!project) return;
     if (!project.words.length) return setToast({ text: "فرّغ الفيديو أولاً", kind: "error" });
+    const c = problem("claude");
+    if (c) return setToast({ text: `Claude غير مهيّأ: ${c.detail}\n← ${c.fix ?? ""}`, kind: "error" });
     if ((project.overlays.length || project.phrases.length) && !confirm("سيتم استبدال الرسومات والعبارات الحالية باقتراحات Claude. متابعة؟")) return;
     const done = await runJob<{ overlays: Overlay[]; phrases: Phrase[] }>("suggest", "Claude يقرأ الكلام ويقترح الرسومات…", () =>
       api.suggest(project.words, project.language),
@@ -242,6 +254,13 @@ export default function App() {
         <button className="btn accent" disabled={!project.words.length || !!busy} onClick={doSuggest}>✨ اقتراح الرسومات (Claude)</button>
         <button className="btn ghost" disabled={!!busy} onClick={doImport} title="استيراد transcript.json / overlays.json / phrases.json من مجلد العمل">📥 استيراد</button>
         <span className="spacer" />
+        <button
+          className={`btn ghost doctor-btn ${problems.some((c) => c.required) ? "bad" : problems.length ? "warn" : "good"}`}
+          onClick={() => { refreshChecks(); setShowChecks(true); }}
+          title="حالة الأدوات"
+        >
+          🩺{problems.length ? ` ${problems.length}` : ""}
+        </button>
         <button className="btn ghost" onClick={undo} title="تراجع (Ctrl+Z)">↶</button>
         <button className="btn ghost" onClick={redo} title="إعادة (Ctrl+Shift+Z)">↷</button>
         <span className={`save-state ${saveState}`} onClick={save} title="حفظ (Ctrl+S) — project.json">{saveLabel}</span>
@@ -309,6 +328,29 @@ export default function App() {
             {busy.job && busy.kind === "export" && (
               <button className="btn danger" onClick={() => api.cancel(busy.job!.id)}>إلغاء</button>
             )}
+          </div>
+        </div>
+      )}
+
+      {showChecks && (
+        <div className="busy" onClick={() => setShowChecks(false)}>
+          <div className="busy-card checks-card" onClick={(e) => e.stopPropagation()}>
+            <div className="busy-title">🩺 حالة الأدوات</div>
+            {!checks && <div className="spinner" />}
+            {checks?.map((c) => (
+              <div key={c.id} className={`check-row ${c.ok ? "ok" : c.required ? "bad" : "warn"}`}>
+                <span>{c.ok ? "✅" : c.required ? "❌" : "⚠️"}</span>
+                <div>
+                  <b>{c.label}</b>
+                  <div className="muted small" dir="auto">{c.detail}</div>
+                  {!c.ok && c.fix && <code dir="ltr">{c.fix}</code>}
+                </div>
+              </div>
+            ))}
+            <div className="row">
+              <button className="btn" onClick={refreshChecks}>إعادة الفحص</button>
+              <button className="btn primary" onClick={() => setShowChecks(false)}>إغلاق</button>
+            </div>
           </div>
         </div>
       )}

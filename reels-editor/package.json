@@ -12,7 +12,9 @@
     "transcribe": "tsx scripts/transcribe.ts",
     "suggest": "tsx scripts/suggest-overlays.ts",
     "export": "tsx scripts/export.ts",
-    "sample": "tsx scripts/make-sample.ts"
+    "sample": "tsx scripts/make-sample.ts",
+    "setup": "tsx scripts/setup.ts",
+    "doctor": "tsx scripts/doctor.ts"
   },
   "dependencies": {
     "@fontsource/almarai": "^5.3.0",
@@ -35,5 +37,8 @@
     "concurrently": "^10.1.0",
     "typescript": "^7.0.2",
     "vite": "^8.4.1"
+  },
+  "engines": {
+    "node": ">=20"
   }
 }

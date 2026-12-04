@@ -18,7 +18,17 @@ async function j<T>(res: Response): Promise<T> {
 const post = <T,>(url: string, body?: unknown) =>
   fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body ?? {}) }).then(j<T>);
 
+export interface Check {
+  id: string;
+  label: string;
+  ok: boolean;
+  required: boolean;
+  detail: string;
+  fix?: string;
+}
+
 export const api = {
+  doctor: () => fetch("/api/doctor").then(j<Check[]>),
   getProject: () => fetch("/api/project").then(j<{ project: Project; hasVideo: boolean; saved: boolean }>),
   saveProject: (p: Project) =>
     fetch("/api/project", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(p) }).then(j),

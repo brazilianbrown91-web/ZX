@@ -10,6 +10,7 @@ import { probeVideo } from "./lib/run.ts";
 import { transcribe } from "./lib/transcribe.ts";
 import { suggestOverlays } from "./lib/suggest.ts";
 import { exportVideo, type ExportProgress } from "./lib/export.ts";
+import { doctor } from "./lib/doctor.ts";
 import {
   normalizeOverlay, normalizeProject, uid,
   type Overlay, type Phrase, type Project, type Transcript,
@@ -122,6 +123,11 @@ app.get("/api/files/:name", (req, res) => {
   const data = file && readJson(file);
   if (!data) return res.status(404).json({ error: "الملف غير موجود" });
   res.json(data);
+});
+
+// ---------- فحص الأدوات ----------
+app.get("/api/doctor", async (_req, res) => {
+  res.json(await doctor());
 });
 
 // ---------- التفريغ ----------

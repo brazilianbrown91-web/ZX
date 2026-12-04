@@ -253,3 +253,11 @@ body.render-mode { background: #000; overflow: hidden; }
 .g-convert-card { width: 370px; }
 .g-tag { font-size: 38px; font-weight: 900; opacity: .9; }
 .g-arrow { flex: none; display: grid; place-items: center; }
+
+/* ---------- حالة الأدوات ---------- */
+.doctor-btn.bad { color: var(--danger); border-color: var(--danger); }
+.doctor-btn.warn { color: var(--accent); }
+.checks-card { width: 520px; align-items: stretch; max-height: 85vh; overflow-y: auto; }
+.check-row { display: flex; gap: 10px; align-items: flex-start; padding: 8px 10px; border-radius: 8px; background: var(--panel-2); }
+.check-row.bad { border: 1px solid var(--danger); }
+.check-row code { display: block; margin-top: 4px; font-size: 12px; background: var(--bg); padding: 4px 8px; border-radius: 6px; color: var(--accent); user-select: all; white-space: pre-wrap; }
