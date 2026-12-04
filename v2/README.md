@@ -9,8 +9,8 @@
 | `Admin.html` | لوحة الإدارة: مراجعة واعتماد الفواتير، إدارة الموظفين، التصدير CSV، سجل الأمان |
 | `config.js` | إعدادات الاتصال (Supabase أو Apps Script) |
 | `supabase.sql` | قاعدة بيانات Supabase: الجداول + الدوال + الحماية + تخزين المرفقات |
-| `Mailer.gs` | يرسل إيميل رمز التحقق (Apps Script صغير منفصل) |
-| `otp-email-preview.html` | معاينة شكل إيميل رمز التحقق |
+| `Mailer.gs` | يرسل الإيميلات: بيانات الدخول للموظف + رمز التحقق (Apps Script صغير منفصل) |
+| `pin-email-preview.html` / `otp-email-preview.html` | معاينة شكل إيميل بيانات الدخول وإيميل رمز التحقق |
 
 ## ✅ المستخدم حالياً: صفحات GitHub + قاعدة بيانات Supabase (الإصدار 3 — مُقوّى أمنياً)
 1. Supabase ← **SQL Editor** ← **New query** ← الصق `supabase.sql` كامل ← **Run** ← **Run this query**.
@@ -35,32 +35,38 @@
 
 > ⚠️ وضع Apps Script والوضع المحلي (بدون إعدادات) **غير مُقوّيين** ومخصصين للتجربة فقط، وما يدعمون الرمز السري.
 
-## 📧 رمز التحقق بالإيميل (الإصدار 4)
-بعد ما يدخل الموظف رقمه الوظيفي، يوصل رمز تحقق من 6 أرقام على **brazilianbrown91@gmail.com**، ويدخله الموظف عشان يكمل.
-الإرسال: `request_otp` في Supabase ← **pg_net** ← `Mailer.gs` (Apps Script) ← Gmail.
-> لين ما تكمّل الخطوات تحت، الصفحة تشتغل عادي بالرمز السري (ما يتعطل شي).
+## 📧 الإيميلات (الإصدار 4)
+| متى | لمين | وش فيه |
+|---|---|---|
+| المدير يضيف موظف بإيميل، أو يعيّن له رمز سري، أو يضغط «رموز سرية للجميع» | إيميل الموظف | الرقم الوظيفي + الرمز السري + رابط الصفحة |
+| الموظف يدخل رقمه الوظيفي والرمز السري الصحيح | إيميل الموظف (أو `otp_email` لو ما عنده إيميل) | رمز تحقق 6 أرقام صالح 10 دقائق |
 
+الإرسال: Supabase ← **pg_net** ← `Mailer.gs` (Apps Script) ← Gmail.
+> لين ما يتفعّل الإرسال (الخطوات تحت)، الدخول يشتغل بالرمز السري فقط، والمدير يعطي الرموز بنفسه.
+
+### التفعيل (مرة وحدة)
 1. Supabase ← **SQL Editor** ← الصق `supabase.sql` كامل ← **Run**. انسخ قيمة **mailer_secret** من النتيجة.
 2. [script.google.com](https://script.google.com) ← **New project** ← الصق `Mailer.gs` ← حط السر مكان `SECRET`.
-3. شغّل `testMail()` ← وافق على الصلاحيات ← تأكد إن الإيميل وصل (شكله في `otp-email-preview.html`).
+3. شغّل `testMail()` ← وافق على الصلاحيات ← يوصلك إيميلين تجريبيين (شكلهم في `pin-email-preview.html` و `otp-email-preview.html`).
 4. **Deploy ← New deployment ← Web app** ← Execute as: **Me** ← Who has access: **Anyone** ← انسخ رابط `/exec`.
 5. Supabase ← SQL Editor ← New query:
    ```sql
    insert into public.app_config (key, value) values ('mailer_url', 'https://script.google.com/macros/s/XXXX/exec')
    on conflict (key) do update set value = excluded.value;
    ```
-6. افتح صفحة الموظفين وجرّب.
+6. لوحة الإدارة ← الموظفين ← ✏️ ← أضف إيميل كل موظف ← 🔑 ← رمز جديد (يوصله بالإيميل).
 
 | | |
 |---|---|
-| الصلاحية | 10 دقائق، والرمز مخزّن bcrypt، وينحذف بعد الاستخدام |
-| إعادة الإرسال | بعد 60 ثانية، وحد 5 رموز بالساعة لكل موظف، و15 طلب بالساعة لكل IP، و90 باليوم للنظام |
-| التخمين | 5 محاولات خاطئة تلغي الرمز وتقفل الحساب 15 دقيقة (نفس قفل الرمز السري) |
-| الخصوصية | نفس الرد سواء الرقم الوظيفي موجود أو لا |
-| Mailer.gs | يرفض أي طلب بدون السر، أو أقدم من 5 دقائق، أو لإيميل غير المسموح |
+| رمز التحقق | ما ينرسل إلا بعد الرمز السري الصحيح، مخزّن bcrypt، 10 دقائق، ينحذف بعد الاستخدام |
+| إعادة الإرسال | بعد 60 ثانية، 5 رموز بالساعة لكل موظف، 15 بالساعة لكل IP، 90 باليوم للنظام |
+| التخمين | 5 رموز خاطئة تقفل الحساب 15 دقيقة (نفس قفل الرمز السري) |
+| Mailer.gs | يرفض أي طلب بدون السر أو أقدم من 5 دقائق. تقدر تحصر الإرسال بنطاق شركتك عن طريق `ALLOWED_DOMAINS` |
 
-- تغيير الإيميل: `update public.app_config set value = 'name@example.com' where key = 'otp_email';` وأضفه في `ALLOWED_TO` داخل `Mailer.gs`.
-- الرجوع للرمز السري: `delete from public.app_config where key = 'mailer_url';`
+- إيميل الإدارة الاحتياطي: `update public.app_config set value = 'name@example.com' where key = 'otp_email';`
+- رابط الصفحة في إيميل البيانات: `update public.app_config set value = 'https://…' where key = 'site_url';`
+- إيقاف كل الإيميلات: `delete from public.app_config where key = 'mailer_url';`
+- الاستيراد يقبل عمود خامس للإيميل: `الرقم، الاسم، القسم، نشط، الإيميل`
 - حد Gmail المجاني تقريباً 100 إيميل باليوم.
 
 ## بديل (للتجربة فقط): صفحات GitHub + خادم Apps Script

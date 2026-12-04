@@ -221,7 +221,7 @@
         <label class="lbl" id="codeLbl">أدخل رمزك السري</label>
         <div class="code-sub hidden" id="codeSub">
           <span class="mail" id="mailIc" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg></span>
-          <span>أرسلنا رمز من 6 أرقام إلى <b id="maskedEmail"></b></span>
+          <span>الرمز السري صحيح ✓ — أرسلنا رمز تحقق إلى <b id="maskedEmail"></b></span>
         </div>
         <div class="pin code" id="code" role="group" aria-labelledby="codeLbl">
           <input type="password" inputmode="numeric" autocomplete="off" maxlength="1" aria-label="الرمز 1">
@@ -423,17 +423,9 @@
       /* ── صفحة الموظفين ── */
       lookupEmployee: safe((jobNo, cid) => rpc('lookup_employee', { p_job_no: String(jobNo || ''), p_cid: String(cid || '') })),
       resumeSession: safe((token) => rpc('resume_session', { p_token: String(token || '') })),
-      employeeLogin: safe((jobNo, pin, cid) => rpc('employee_login', { p_job_no: String(jobNo || ''), p_pin: String(pin || ''), p_cid: String(cid || '') })),
+      // الرمز السري صحيح + الإيميل مفعّل ← يرجع { otp: true } ويوصل رمز تحقق لإيميل الموظف
+      employeeLogin: safe((jobNo, pin, cid, device) => rpc('employee_login', { p_job_no: String(jobNo || ''), p_pin: String(pin || ''), p_cid: String(cid || ''), p_device: String(device || '') })),
       endSession: safe((token) => rpc('end_session', { p_token: String(token || '') })),
-      // رمز التحقق بالإيميل — لو قاعدة البيانات قديمة يرجع NOFN والصفحة ترجع للرمز السري
-      requestOtp: async (jobNo, device) => {
-        try { return await rpc('request_otp', { p_job_no: String(jobNo || ''), p_device: String(device || '') }); }
-        catch (e) {
-          console.error(e);
-          if (/Could not find the function|schema cache|does not exist/i.test(String(e && e.message))) return fail('', 'NOFN');
-          return fail(dbMsg(e));
-        }
-      },
       verifyOtp: safe((jobNo, code, cid) => rpc('verify_otp', { p_job_no: String(jobNo || ''), p_code: String(code || ''), p_cid: String(cid || '') })),
       submitInvoice: safe(async (p) => {
         p = p || {};
@@ -988,7 +980,8 @@
   var NEEDS_PIN = !IS_GAS && SupabaseServer.enabled;
   var lookupSeq = 0;
   var currentJob = '';
-  var codeMode = 'pin';   // 'otp' = رمز تحقق بالإيميل | 'pin' = الرمز السري (احتياطي)
+  var codeMode = 'pin';   // 'pin' = الرمز السري ← ثم 'otp' = رمز التحقق اللي وصل للإيميل
+  var pendingPin = '';    // يُحفظ بالذاكرة فقط عشان «إعادة إرسال الرمز»
 
   // نص فقط (بدون innerHTML) — آمن حتى لو تغيّرت رسائل الخادم
   function setPinStatus(msg, err, loading) {
@@ -1061,6 +1054,7 @@
   function showJobStage(msg, err) {
     lookupSeq++;
     stopOtpTimers();
+    pendingPin = '';
     $('codeStage').classList.add('hidden');
     $('codeHelp').classList.add('hidden');
     $('jobStage').classList.remove('hidden');
@@ -1133,30 +1127,17 @@
 
   function onJobComplete(v) {
     currentJob = v;
-    if (!NEEDS_PIN) { login(v, '', jobBoxes); return; }
-    // نطلب رمز تحقق بالإيميل (الرد واحد سواء الرقم موجود أو لا)
-    var my = ++lookupSeq;
-    jobBoxes.enable(false);
-    setPinStatus('جاري إرسال رمز التحقق…', false, true);
-    call('requestOtp', v, deviceLabel()).then(function (res) {
-      if (my !== lookupSeq) return;
-      if (res && res.ok) { jobBoxes.el.classList.add('ok'); vibrate(15); setTimeout(function () { showCodeStage('otp', res); }, 260); return; }
-      if (res && (res.code === 'MAILER' || res.code === 'NOFN')) { showCodeStage('pin'); return; }   // الإيميل غير مفعّل ← الرمز السري
-      setPinStatus((res && res.message) || 'تعذر إرسال الرمز', true);
-      jobBoxes.error();
-    }).catch(function () {
-      if (my !== lookupSeq) return;
-      setPinStatus('تعذر الاتصال، حاول مرة ثانية', true);
-      jobBoxes.error();
-    });
+    // ما نسأل الخادم قبل الرمز السري ← ما ينكشف إذا الرقم الوظيفي موجود أو لا
+    if (NEEDS_PIN) { pendingPin = ''; showCodeStage('pin'); return; }
+    login(v, '', jobBoxes);
   }
 
   $('resendBtn').addEventListener('click', function () {
     var b = this, my = lookupSeq;
     b.disabled = true; b.textContent = 'جاري الإرسال…';
-    call('requestOtp', currentJob, deviceLabel()).then(function (res) {
+    call('employeeLogin', currentJob, pendingPin, clientId(), deviceLabel()).then(function (res) {
       if (my !== lookupSeq) return;
-      if (res && res.ok) {
+      if (res && res.ok && res.otp) {
         restartAnim($('mailIc')); codeBoxes.clear(); codeBoxes.enable(true); codeBoxes.boxes[0].focus();
         setPinStatus(res.alreadySent ? 'الرمز السابق ما زال صالحاً' : 'تم إرسال رمز جديد ✓');
         startOtpTimers(res.cooldown, res.ttl);
@@ -1172,10 +1153,19 @@
     setPinStatus('جاري التحقق…', false, true);
     var req = !NEEDS_PIN ? call('lookupEmployee', jobNo, clientId())
       : codeMode === 'otp' ? call('verifyOtp', jobNo, pinCode, clientId())
-      : call('employeeLogin', jobNo, pinCode, clientId());
+      : call('employeeLogin', jobNo, pinCode, clientId(), deviceLabel());
     req.then(function (res) {
       if (my !== lookupSeq) return;
+      if (res && res.ok && res.otp) {
+        // الرمز السري صحيح ← رمز تحقق وصل للإيميل
+        pendingPin = pinCode;
+        group.el.classList.add('ok');
+        vibrate(15);
+        setTimeout(function () { showCodeStage('otp', res); }, 280);
+        return;
+      }
       if (res && res.ok) {
+        pendingPin = '';
         group.el.classList.add('ok');
         stopOtpTimers();
         setPinStatus('✓');
