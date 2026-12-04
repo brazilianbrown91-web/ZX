@@ -17,10 +17,15 @@ export function useProject() {
 
   useEffect(() => {
     api.getProject().then((r) => {
-      setProjectState(normalizeProject(r.project));
+      const p = normalizeProject(r.project);
+      setProjectState(p);
       setHasVideo(r.hasVideo);
       loaded.current = true;
-      if (!r.saved) setSaveState("dirty");
+      // مشروع جديد: يُنشأ project.json فوراً (حتى تعمل أوامر CLI مثل npm run export)
+      if (!r.saved) {
+        setSaveState("saving");
+        api.saveProject(p).then(() => setSaveState((s) => (s === "saving" ? "saved" : s)), () => setSaveState("error"));
+      }
     });
   }, []);
 

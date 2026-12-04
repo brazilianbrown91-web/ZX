@@ -8,6 +8,7 @@ export default defineConfig({
   server: {
     port: 5173,
     strictPort: true,
+    open: !process.env.NO_OPEN,
     proxy: { "/api": API, "/media": API },
   },
 });
