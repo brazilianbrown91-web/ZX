@@ -9,6 +9,7 @@ export function useProject() {
   const [project, setProjectState] = useState<Project | null>(null);
   const [hasVideo, setHasVideo] = useState(false);
   const [saveState, setSaveState] = useState<SaveState>("saved");
+  const [loadError, setLoadError] = useState<string | null>(null);
   const past = useRef<Project[]>([]);
   const future = useRef<Project[]>([]);
   const ref = useRef<Project | null>(null);
@@ -16,7 +17,19 @@ export function useProject() {
   ref.current = project;
 
   useEffect(() => {
-    api.getProject().then((r) => {
+    // الخادم قد يتأخر في الإقلاع عن الواجهة (خصوصاً على ويندوز) — نعيد المحاولة حتى يجهز
+    let cancelled = false;
+    let tries = 0;
+    const load = (): Promise<void> =>
+      api.getProject().then(onLoaded, (e: Error) => {
+        if (cancelled) return;
+        tries++;
+        if (tries >= 8) setLoadError(e.message || "تعذّر الاتصال بالخادم");
+        return new Promise<void>((r) => setTimeout(r, Math.min(3000, 500 + tries * 250))).then(() => (cancelled ? undefined : load()));
+      });
+    const onLoaded = (r: Awaited<ReturnType<typeof api.getProject>>) => {
+      if (cancelled) return;
+      setLoadError(null);
       const p = normalizeProject(r.project);
       setProjectState(p);
       setHasVideo(r.hasVideo);
@@ -26,7 +39,11 @@ export function useProject() {
         setSaveState("saving");
         api.saveProject(p).then(() => setSaveState((s) => (s === "saving" ? "saved" : s)), () => setSaveState("error"));
       }
-    });
+    };
+    load();
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   /** تحديث المشروع. history=false للتحديثات المتتالية (سحب) بعد أخذ لقطة واحدة بـ checkpoint() */
@@ -93,5 +110,5 @@ export function useProject() {
     return () => window.removeEventListener("beforeunload", h);
   }, [saveState]);
 
-  return { project, update, checkpoint, undo, redo, save, saveState, hasVideo, setHasVideo };
+  return { project, loadError, update, checkpoint, undo, redo, save, saveState, hasVideo, setHasVideo };
 }

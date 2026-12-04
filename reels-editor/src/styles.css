@@ -29,7 +29,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 hr { border: 0; border-top: 1px solid var(--line); margin: 6px 0; width: 100%; }
 h3 { margin: 4px 0; font-size: 15px; }
 
-.loading { display: grid; place-items: center; height: 100%; color: var(--muted); }
+.loading { display: flex; flex-direction: column; gap: 14px; align-items: center; justify-content: center; height: 100%; color: var(--muted); }
 
 /* ---------- الهيكل ---------- */
 .app { display: grid; grid-template-rows: auto 1fr auto; grid-template-columns: minmax(0, 1fr); height: 100vh; width: 100vw; overflow: hidden; }

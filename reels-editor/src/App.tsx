@@ -10,7 +10,7 @@ import { SidePanel, newOverlay } from "./components/SidePanel";
 type Busy = { kind: Job["kind"]; job?: Job; text: string } | null;
 
 export default function App() {
-  const { project, update, checkpoint, undo, redo, save, saveState, hasVideo, setHasVideo } = useProject();
+  const { project, loadError, update, checkpoint, undo, redo, save, saveState, hasVideo, setHasVideo } = useProject();
   const [selection, setSelection] = useState<Selection | null>(null);
   const [playing, setPlaying] = useState(false);
   const [busy, setBusy] = useState<Busy>(null);
@@ -227,7 +227,20 @@ export default function App() {
     }
   };
 
-  if (!project) return <div className="loading">جاري التحميل…</div>;
+  if (!project)
+    return (
+      <div className="loading">
+        <div className="spinner" />
+        <div>{loadError ? "لا يوجد اتصال بخادم المحرر — نحاول مرة أخرى…" : "جاري التحميل…"}</div>
+        {loadError && (
+          <div className="muted small" style={{ maxWidth: 460, textAlign: "center", lineHeight: 1.8 }}>
+            تأكد أن نافذة الأوامر اللي شغّلت فيها <code dir="ltr">npm run dev</code> مفتوحة، وما فيها خطأ أحمر في سطور <code dir="ltr">[server]</code>.
+            <br />
+            <code dir="ltr">{loadError}</code>
+          </div>
+        )}
+      </div>
+    );
 
   const videoUrl = `/media/${project.video.src}?v=${videoVersion}`;
   const saveLabel = { saved: "✓ محفوظ", dirty: "● تعديلات", saving: "… يحفظ", error: "✕ فشل الحفظ" }[saveState];
