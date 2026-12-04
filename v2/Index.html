@@ -119,6 +119,25 @@
   .chip .fname{font-weight:600; font-size:14px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; direction:ltr; text-align:right}
   .chip .fsize{font-size:12.5px; color:var(--muted)}
   .iconbtn{width:34px; height:34px; border-radius:9px; border:0; background:#f3f1ea; color:var(--muted); cursor:pointer; display:grid; place-items:center; flex:none}
+  /* ── عدة فواتير ── */
+  #chipWrap{display:grid; gap:10px}
+  .drop.compact{padding:12px 14px; display:flex; align-items:center; justify-content:center; gap:10px; margin-top:10px}
+  .drop.compact .ic{width:32px; height:32px; margin:0; border-radius:9px}
+  .drop.compact span{display:none}
+  .drop.compact strong{font-size:14px}
+  .chip{flex-wrap:wrap}
+  .chip .num{width:22px; height:22px; border-radius:50%; background:var(--brand-soft); color:var(--brand); font-size:12px; font-weight:700; display:grid; place-items:center; flex:none}
+  .chip .sub{flex-basis:100%; display:grid; grid-template-columns:1fr 1fr; gap:8px}
+  .chip .sub input{width:100%; border:1.5px solid var(--line); border-radius:10px; background:#fbfaf7; padding:8px 10px; font-size:13.5px; color:var(--ink)}
+  .chip .sub input:focus{outline:none; border-color:var(--brand); background:#fff; box-shadow:0 0 0 3px var(--brand-soft)}
+  .chip .sub input[inputmode="decimal"]{direction:ltr; text-align:right}
+  .chip.sending{border-color:#b9d6cc}
+  .chip.done{border-color:var(--brand); background:var(--brand-soft)}
+  .chip.failed{border-color:var(--danger); background:var(--danger-soft)}
+  .chip .err{flex-basis:100%; color:var(--danger); font-size:12.5px}
+  .files-count{font-size:12.5px; color:var(--muted); margin:2px 2px 0}
+  .refs{display:grid; gap:8px; justify-items:center; margin-top:16px}
+  .refs .ref{margin-top:0}
   .iconbtn:hover{background:var(--danger-soft); color:var(--danger)}
 
   textarea, .field input{
@@ -266,13 +285,13 @@
       </div>
 
       <div id="panelFile">
+        <div id="chipWrap"></div>
         <div class="drop" id="drop" tabindex="0" role="button" aria-label="اختر ملف الفاتورة">
           <div class="ic"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M17 8l-5-5-5 5M12 3v12"/></svg></div>
-          <strong>اسحب الفاتورة هنا أو اضغط للاختيار</strong>
-          <span>PDF أو صورة — حتى 10 ميجا</span>
+          <strong id="dropTitle">اسحب الفواتير هنا أو اضغط للاختيار</strong>
+          <span>PDF أو صور — تقدر تختار أكثر من فاتورة (حتى 10)، وكل ملف حتى 10 ميجا</span>
         </div>
-        <div id="chipWrap"></div>
-        <input type="file" id="fileInput" accept="application/pdf,image/*,.heic,.heif" hidden>
+        <input type="file" id="fileInput" accept="application/pdf,image/*,.heic,.heif" multiple hidden>
         <div class="field">
           <label for="notes">ملاحظات <small>(اختياري)</small></label>
           <textarea id="notes" class="notes" maxlength="1000" placeholder="مثال: فاتورة صيانة السيارة"></textarea>
@@ -284,7 +303,7 @@
         <div class="count"><span id="count">0</span> / 5000</div>
       </div>
 
-      <div class="row">
+      <div class="row" id="singleRow">
         <div class="field">
           <label for="invoiceNo">رقم الفاتورة <small>(اختياري)</small></label>
           <input id="invoiceNo" autocomplete="off" maxlength="60" dir="auto">
@@ -305,12 +324,12 @@
     <section id="stepDone" class="step hidden">
       <div class="success">
         <svg class="check" viewBox="0 0 88 88" aria-hidden="true"><circle cx="44" cy="44" r="40"/><path d="M27 45l12 12 22-24"/></svg>
-        <h2>تم استلام فاتورتك</h2>
+        <h2 id="doneTitle">تم استلام فاتورتك</h2>
         <p id="doneMsg"></p>
-        <div class="ref"><code id="refCode"></code><button type="button" id="copyRef">نسخ</button></div>
+        <div class="refs" id="refList"></div>
       </div>
       <div class="actions">
-        <button class="btn" id="another" type="button">رفع فاتورة ثانية</button>
+        <button class="btn" id="another" type="button">رفع فواتير ثانية</button>
         <button class="btn ghost" id="logout" type="button">خروج</button>
       </div>
     </section>
@@ -936,7 +955,9 @@
   var OK_TYPES = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp', 'image/heic', 'image/heif'];
   var EXT_TYPES = { pdf: 'application/pdf', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', heic: 'image/heic', heif: 'image/heif' };
   var SESSION_KEY = 'inv_session';
-  var state = { emp: null, mode: 'file', file: null, busy: false };
+  var MAX_FILES = 10;
+  var state = { emp: null, mode: 'file', files: [], busy: false };
+  var fileSeq = 0;
 
   function toDigits(s) {
     return String(s || '')
@@ -1257,6 +1278,8 @@
     $('panelText').classList.toggle('hidden', mode !== 'text');
     restartAnim($(mode === 'file' ? 'panelFile' : 'panelText'), 'enter .35s var(--ease) both');
     if (mode === 'text') setTimeout(function () { $('text').focus(); }, 50);
+    $('singleRow').classList.toggle('hidden', mode === 'file' && state.files.length > 1);
+    updateSubmitLabel();
   }
 
   // رفع الملف
@@ -1265,8 +1288,8 @@
   drop.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fileInput.click(); } });
   ['dragenter', 'dragover'].forEach(function (ev) { drop.addEventListener(ev, function (e) { e.preventDefault(); drop.classList.add('over'); }); });
   ['dragleave', 'drop'].forEach(function (ev) { drop.addEventListener(ev, function (e) { e.preventDefault(); drop.classList.remove('over'); }); });
-  drop.addEventListener('drop', function (e) { if (e.dataTransfer && e.dataTransfer.files[0]) pickFile(e.dataTransfer.files[0]); });
-  fileInput.addEventListener('change', function () { if (fileInput.files[0]) pickFile(fileInput.files[0]); fileInput.value = ''; });
+  drop.addEventListener('drop', function (e) { if (e.dataTransfer && e.dataTransfer.files.length) pickFiles(e.dataTransfer.files); });
+  fileInput.addEventListener('change', function () { if (fileInput.files.length) pickFiles(fileInput.files); fileInput.value = ''; });
 
   // منع المتصفح من فتح الملف (والخروج من الصفحة) لو انسحب خارج منطقة الرفع
   window.addEventListener('dragover', function (e) {
@@ -1274,51 +1297,124 @@
   });
   window.addEventListener('drop', function (e) { if (!drop.contains(e.target)) e.preventDefault(); });
 
-  function pickFile(f) {
+  function fileType(f) {
     var type = (f.type || '').toLowerCase();
     if (!type || OK_TYPES.indexOf(type) === -1) {
       var ext = (/\.([a-z0-9]+)$/i.exec(f.name || '') || [])[1];
       if (ext && EXT_TYPES[ext.toLowerCase()]) type = EXT_TYPES[ext.toLowerCase()];
     }
-    if (OK_TYPES.indexOf(type) === -1) { toast('الملف لازم يكون PDF أو صورة', true); return; }
-    // PDF و HEIC ما ينضغطون ← نرفضهم فوراً لو أكبر من الحد (بدل ما ننتظر لين الإرسال)
-    if (!COMPRESSIBLE.test(type) && f.size > MAX_MB * 1048576) { toast('الحجم أكبر من ' + MAX_MB + ' ميجا', true); return; }
-    if (COMPRESSIBLE.test(type) && f.size > MAX_IMAGE_MB * 1048576) { toast('الصورة كبيرة جداً (أكثر من ' + MAX_IMAGE_MB + ' ميجا)', true); return; }
-    state.file = { raw: f, type: type };
-    renderChip();
+    return type;
   }
 
-  function renderChip() {
-    var wrap = $('chipWrap'), f = state.file;
-    wrap.textContent = '';
-    drop.classList.toggle('hidden', !!f);
-    if (!f) return;
-    var chip = document.createElement('div');
-    chip.className = 'chip';
-    var th = document.createElement('div');
-    th.className = 'thumbimg';
-    if (f.type.indexOf('image/') === 0 && f.type.indexOf('hei') === -1) {
-      var img = document.createElement('img');
-      img.alt = '';
-      img.src = URL.createObjectURL(f.raw);
-      img.onload = img.onerror = function () { URL.revokeObjectURL(img.src); };
-      th.appendChild(img);
-    } else {
-      th.textContent = f.type === 'application/pdf' ? 'PDF' : 'IMG';
+  // يضيف ملف أو أكثر — كل ملف = فاتورة مستقلة
+  function pickFiles(list) {
+    var errors = [], added = 0;
+    Array.prototype.forEach.call(list, function (f) {
+      var type = fileType(f);
+      if (state.files.length >= MAX_FILES) { errors.push('الحد ' + MAX_FILES + ' فواتير بالمرة'); return; }
+      if (OK_TYPES.indexOf(type) === -1) { errors.push(f.name + ': لازم يكون PDF أو صورة'); return; }
+      // PDF و HEIC ما ينضغطون ← نرفضهم فوراً لو أكبر من الحد
+      if (!COMPRESSIBLE.test(type) && f.size > MAX_MB * 1048576) { errors.push(f.name + ': أكبر من ' + MAX_MB + ' ميجا'); return; }
+      if (COMPRESSIBLE.test(type) && f.size > MAX_IMAGE_MB * 1048576) { errors.push(f.name + ': الصورة كبيرة جداً'); return; }
+      if (state.files.some(function (x) { return x.raw.name === f.name && x.raw.size === f.size && x.raw.lastModified === f.lastModified; })) return;   // نفس الملف مرتين
+      state.files.push({ id: ++fileSeq, raw: f, type: type, invoiceNo: '', amount: '', status: '' });
+      added++;
+    });
+    if (errors.length) toast(errors[0] + (errors.length > 1 ? ' (+' + (errors.length - 1) + ')' : ''), true);
+    if (added) { renderChips(); vibrate(10); }
+  }
+
+  function cleanAmount(v) {
+    return toDigits(v).replace(/[٫]/g, '.').replace(/[^\d.]/g, '').replace(/(\..*)\./g, '$1');
+  }
+
+  function renderChips() {
+    var wrap = $('chipWrap'), files = state.files, multi = files.length > 1;
+    // أول فاتورة تاخذ قيم الحقول العامة لما نتحول لوضع «عدة فواتير»
+    if (multi && files[0] && !files[0].invoiceNo && !files[0].amount) {
+      files[0].invoiceNo = $('invoiceNo').value.trim(); files[0].amount = $('amount').value.trim();
+      $('invoiceNo').value = ''; $('amount').value = '';
     }
-    var info = document.createElement('div');
-    info.className = 'info';
-    var n = document.createElement('div'); n.className = 'fname'; n.textContent = f.raw.name;
-    var s = document.createElement('div'); s.className = 'fsize';
-    s.textContent = fmtSize(f.raw.size) + (COMPRESSIBLE.test(f.type) && f.raw.size > 1.5 * 1048576 ? ' · بتنضغط قبل الإرسال' : '') + ' · جاهز ✓';
-    info.appendChild(n); info.appendChild(s);
-    var rm = document.createElement('button');
-    rm.type = 'button'; rm.className = 'iconbtn'; rm.setAttribute('aria-label', 'إزالة الملف');
-    rm.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>';
-    rm.onclick = function () { state.file = null; renderChip(); drop.focus(); };
-    chip.appendChild(th); chip.appendChild(info); chip.appendChild(rm);
-    wrap.appendChild(chip);
-    vibrate(10);
+    wrap.textContent = '';
+    drop.classList.toggle('compact', files.length > 0);
+    drop.classList.toggle('hidden', files.length >= MAX_FILES || state.busy);
+    $('dropTitle').textContent = files.length ? '+ إضافة فاتورة ثانية' : 'اسحب الفواتير هنا أو اضغط للاختيار';
+    $('singleRow').classList.toggle('hidden', multi);
+    updateSubmitLabel();
+    if (!files.length) return;
+
+    files.forEach(function (f, i) {
+      var chip = document.createElement('div');
+      chip.className = 'chip' + (f.status ? ' ' + f.status : '');
+      if (multi) { var num = document.createElement('div'); num.className = 'num'; num.textContent = i + 1; chip.appendChild(num); }
+      var th = document.createElement('div');
+      th.className = 'thumbimg';
+      if (f.type.indexOf('image/') === 0 && f.type.indexOf('hei') === -1) {
+        var img = document.createElement('img');
+        img.alt = '';
+        img.src = URL.createObjectURL(f.raw);
+        img.onload = img.onerror = function () { URL.revokeObjectURL(img.src); };
+        th.appendChild(img);
+      } else {
+        th.textContent = f.type === 'application/pdf' ? 'PDF' : 'IMG';
+      }
+      var info = document.createElement('div');
+      info.className = 'info';
+      var n = document.createElement('div'); n.className = 'fname'; n.textContent = f.raw.name;
+      var st = document.createElement('div'); st.className = 'fsize';
+      st.textContent = f.status === 'done' ? '✓ انرسلت — ' + f.ref
+        : f.status === 'sending' ? 'جاري الإرسال…'
+        : fmtSize(f.raw.size) + (COMPRESSIBLE.test(f.type) && f.raw.size > 1.5 * 1048576 ? ' · بتنضغط قبل الإرسال' : '') + ' · جاهز ✓';
+      info.appendChild(n); info.appendChild(st);
+      chip.appendChild(th); chip.appendChild(info);
+
+      if (f.status !== 'done' && f.status !== 'sending') {
+        var rm = document.createElement('button');
+        rm.type = 'button'; rm.className = 'iconbtn'; rm.setAttribute('aria-label', 'إزالة ' + f.raw.name);
+        rm.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>';
+        rm.disabled = state.busy;
+        rm.onclick = function () {
+          state.files = state.files.filter(function (x) { return x.id !== f.id; });
+          if (state.files.length === 1) { $('invoiceNo').value = state.files[0].invoiceNo; $('amount').value = state.files[0].amount; state.files[0].invoiceNo = state.files[0].amount = ''; }
+          renderChips(); drop.focus();
+        };
+        chip.appendChild(rm);
+      }
+
+      // عدة فواتير ← كل فاتورة لها رقمها ومبلغها
+      if (multi && f.status !== 'done') {
+        var sub = document.createElement('div'); sub.className = 'sub';
+        var no = document.createElement('input');
+        no.placeholder = 'رقم الفاتورة (اختياري)'; no.maxLength = 60; no.dir = 'auto'; no.autocomplete = 'off'; no.value = f.invoiceNo;
+        no.setAttribute('aria-label', 'رقم الفاتورة ' + (i + 1));
+        no.addEventListener('input', function () { f.invoiceNo = no.value; });
+        var am = document.createElement('input');
+        am.placeholder = 'المبلغ (اختياري)'; am.maxLength = 16; am.setAttribute('inputmode', 'decimal'); am.autocomplete = 'off'; am.value = f.amount;
+        am.setAttribute('aria-label', 'مبلغ الفاتورة ' + (i + 1));
+        am.addEventListener('input', function () { am.value = cleanAmount(am.value); f.amount = am.value; });
+        no.disabled = am.disabled = state.busy;
+        sub.appendChild(no); sub.appendChild(am);
+        chip.appendChild(sub);
+      }
+      if (f.status === 'failed' && f.error) {
+        var er = document.createElement('div'); er.className = 'err'; er.textContent = '✗ ' + f.error;
+        chip.appendChild(er);
+      }
+      wrap.appendChild(chip);
+    });
+    if (multi) {
+      var c = document.createElement('div'); c.className = 'files-count';
+      c.textContent = files.length + ' فواتير — كل ملف ينحفظ كفاتورة مستقلة برقم مرجع خاص';
+      wrap.appendChild(c);
+    }
+  }
+
+  function pendingFiles() { return state.files.filter(function (f) { return f.status !== 'done'; }); }
+
+  function updateSubmitLabel() {
+    if (state.busy) return;
+    var n = state.mode === 'file' ? pendingFiles().length : 1;
+    $('submitLbl').textContent = n > 1 ? 'إرسال ' + n + ' فواتير' : 'إرسال الفاتورة';
   }
 
   // ضغط الصور الكبيرة قبل الإرسال (أسرع بكثير على الجوال)
@@ -1361,7 +1457,7 @@
   });
   $('amount').addEventListener('input', function () {
     var a = $('amount');
-    a.value = toDigits(a.value).replace(/[٫]/g, '.').replace(/[^\d.]/g, '').replace(/(\..*)\./g, '$1');
+    a.value = cleanAmount(a.value);
   });
 
   // الإرسال
@@ -1372,7 +1468,7 @@
     btn.disabled = b;
     lbl.textContent = '';
     if (b) { var sp = document.createElement('span'); sp.className = 'spin'; lbl.appendChild(sp); lbl.appendChild(document.createTextNode(' جاري الإرسال…')); lbl.style.display = 'inline-flex'; lbl.style.gap = '8px'; lbl.style.alignItems = 'center'; }
-    else lbl.textContent = 'إرسال الفاتورة';
+    else updateSubmitLabel();
     clearInterval(progTimer);
     if (b) {
       var p = 0; bar.style.width = '0';
@@ -1382,33 +1478,88 @@
     }
   }
 
+  function setBusyText(t) {
+    var lbl = $('submitLbl'); lbl.textContent = '';
+    var sp = document.createElement('span'); sp.className = 'spin'; lbl.appendChild(sp); lbl.appendChild(document.createTextNode(' ' + t));
+  }
+
   $('submitBtn').addEventListener('click', function () {
     if (state.busy || !state.emp) return;
-    var payload = {
-      token: state.emp.token,
-      mode: state.mode,
-      invoiceNo: $('invoiceNo').value.trim(),
-      amount: $('amount').value.trim(),
-      text: (state.mode === 'text' ? $('text').value : $('notes').value).trim()
-    };
-    if (state.mode === 'file' && !state.file) { shakeEl(drop); toast('اختر ملف الفاتورة أولاً', true); return; }
-    if (state.mode === 'text' && payload.text.length < 5) { shakeEl($('text')); toast('الصق نص الفاتورة', true); return; }
+    var notes = $('notes').value.trim();
+
+    // ── وضع النص: فاتورة وحدة ──
+    if (state.mode === 'text') {
+      var payload = { token: state.emp.token, mode: 'text', invoiceNo: $('invoiceNo').value.trim(), amount: $('amount').value.trim(), text: $('text').value.trim() };
+      if (payload.text.length < 5) { shakeEl($('text')); toast('الصق نص الفاتورة', true); return; }
+      setBusy(true);
+      call('submitInvoice', payload).then(function (res) {
+        if (res && res.code === 'SESSION') { setBusy(false); backToId(res.message); toast(res.message, true); return; }
+        if (!res || !res.ok) throw new Error((res && res.message) || 'تعذر الحفظ');
+        $('bar').style.width = '100%';
+        setTimeout(function () { setBusy(false); showDone([res], res); }, 250);
+      }).catch(function (err) { setBusy(false); toast((err && err.message) || 'تعذر الإرسال، حاول مرة ثانية', true); });
+      return;
+    }
+
+    // ── وضع الملفات: فاتورة لكل ملف ──
+    var queue = pendingFiles();
+    if (!queue.length) { shakeEl(drop); toast('اختر ملف الفاتورة أولاً', true); return; }
+    var single = state.files.length === 1;
+    // نفس رقم الفاتورة مكرر داخل نفس الدفعة
+    var seen = {}, dup = '';
+    queue.forEach(function (f) {
+      var k = toDigits(single ? $('invoiceNo').value : f.invoiceNo).replace(/\s+/g, '').toUpperCase();
+      if (k && seen[k]) dup = k; seen[k] = 1;
+    });
+    if (dup) { toast('رقم الفاتورة ' + dup + ' مكرر بين الملفات', true); return; }
 
     setBusy(true);
-    var prep = state.mode === 'file' ? readAsBase64(state.file.raw, state.file.type) : Promise.resolve(null);
-    prep.then(function (file) {
-      if (file) payload.file = file;
-      return call('submitInvoice', payload);
-    }).then(function (res) {
-      if (res && res.code === 'SESSION') { setBusy(false); backToId(res.message); toast(res.message, true); return; }
-      if (!res || !res.ok) throw new Error((res && res.message) || 'تعذر الحفظ');
-      $('bar').style.width = '100%';
-      setTimeout(function () { setBusy(false); showDone(res); }, 250);
-    }).catch(function (err) {
-      setBusy(false);
-      toast((err && err.message) || 'تعذر الإرسال، حاول مرة ثانية', true);
-    });
+    queue.forEach(function (f) { f.status = ''; f.error = ''; });
+    renderChips();
+    var done = [], failed = 0, idx = 0, stopped = false, bar = $('bar');
+
+    function next() {
+      if (stopped) return;
+      if (idx >= queue.length) return finish();
+      var f = queue[idx++];
+      f.status = 'sending'; renderChips();
+      setBusyText(queue.length > 1 ? 'جاري الإرسال ' + idx + ' من ' + queue.length + '…' : 'جاري الإرسال…');
+      readAsBase64(f.raw, f.type).then(function (file) {
+        return call('submitInvoice', {
+          token: state.emp.token, mode: 'file', file: file, text: notes,
+          invoiceNo: (single ? $('invoiceNo').value : f.invoiceNo).trim(),
+          amount: (single ? $('amount').value : f.amount).trim()
+        });
+      }).then(function (res) {
+        if (res && res.code === 'SESSION') { stopped = true; setBusy(false); backToId(res.message); toast(res.message, true); return; }
+        if (!res || !res.ok) throw new Error((res && res.message) || 'تعذر الحفظ');
+        f.status = 'done'; f.ref = res.ref; done.push(res);
+      }).catch(function (err) {
+        f.status = 'failed'; f.error = (err && err.message) || 'تعذر الإرسال'; failed++;
+      }).then(function () {
+        if (stopped) return;
+        clearInterval(progTimer);
+        bar.style.width = Math.round(idx / queue.length * 100) + '%';
+        renderChips();
+        next();
+      });
+    }
+
+    function finish() {
+      setTimeout(function () {
+        setBusy(false);
+        if (!failed) { showDone(done, done[done.length - 1]); return; }
+        // فيه فواتير ما انرسلت ← نخليها في الصفحة مع سبب الخطأ
+        state.files = state.files.filter(function (f) { return f.status !== 'done'; });
+        if (state.files.length === 1) { $('invoiceNo').value = state.files[0].invoiceNo; $('amount').value = state.files[0].amount; }
+        renderChips();
+        toast(done.length ? 'انرسلت ' + done.length + ' — وما انرسلت ' + failed + '، صحّحها وأعد الإرسال' : (queue.length > 1 ? 'ما انرسلت الفواتير، شوف السبب تحت كل ملف' : state.files[0].error), true);
+        if (done.length) lastDone = lastDone.concat(done);
+      }, 250);
+    }
+    next();
   });
+  var lastDone = [];
 
   function shakeEl(el) {
     restartAnim(el, 'shake .42s var(--ease)');
@@ -1416,9 +1567,24 @@
   }
 
   /* ───────── الخطوة 3: نجاح ───────── */
-  function showDone(res) {
-    $('doneMsg').textContent = 'شكراً ' + (res.name || '').split(' ')[0] + ' — ' + (res.time || '');
-    $('refCode').textContent = res.ref;
+  function showDone(list, last) {
+    list = lastDone.concat(list); lastDone = [];
+    $('doneTitle').textContent = list.length > 1 ? 'تم استلام ' + list.length + ' فواتير' : 'تم استلام فاتورتك';
+    $('doneMsg').textContent = 'شكراً ' + ((last && last.name) || (state.emp && state.emp.name) || '').split(' ')[0] + ' — ' + ((last && last.time) || '');
+    var wrap = $('refList'); wrap.textContent = '';
+    list.forEach(function (r) {
+      var row = document.createElement('div'); row.className = 'ref';
+      var code = document.createElement('code'); code.textContent = r.ref;
+      var btn = document.createElement('button'); btn.type = 'button'; btn.textContent = 'نسخ';
+      btn.addEventListener('click', function () { copyText(r.ref, btn); });
+      row.appendChild(code); row.appendChild(btn); wrap.appendChild(row);
+    });
+    if (list.length > 1) {
+      var all = document.createElement('div'); all.className = 'ref';
+      var b2 = document.createElement('button'); b2.type = 'button'; b2.textContent = 'نسخ كل الأرقام';
+      b2.addEventListener('click', function () { copyText(list.map(function (r) { return r.ref; }).join('\n'), b2); });
+      all.appendChild(b2); wrap.appendChild(all);
+    }
     show('stepDone');
     document.querySelectorAll('.check circle, .check path').forEach(function (el) { restartAnim(el); });
     vibrate([20, 60, 20]);
@@ -1426,17 +1592,17 @@
     clearForm();
   }
 
-  $('copyRef').addEventListener('click', function () {
-    var v = $('refCode').textContent, btn = this;
+  function copyText(v, btn) {
+    var label = btn.textContent;
     (navigator.clipboard ? navigator.clipboard.writeText(v) : Promise.reject()).then(function () {
-      btn.textContent = 'تم ✓'; setTimeout(function () { btn.textContent = 'نسخ'; }, 1500);
+      btn.textContent = 'تم ✓'; setTimeout(function () { btn.textContent = label; }, 1500);
     }).catch(function () { toast('رقم المرجع: ' + v); });
-  });
+  }
   $('another').addEventListener('click', function () { show('stepInvoice'); });
   $('logout').addEventListener('click', function () { backToId(); });
 
   function clearForm() {
-    state.file = null; renderChip();
+    state.files = []; renderChips();
     $('text').value = ''; $('count').textContent = '0';
     $('notes').value = '';
     $('invoiceNo').value = ''; $('amount').value = '';
