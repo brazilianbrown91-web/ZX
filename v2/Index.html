@@ -74,6 +74,14 @@
   .reveal button{background:none; border:0; color:var(--muted); font-size:12.5px; cursor:pointer; padding:4px 8px; border-radius:8px}
   .reveal button:hover{background:#efede6}
   .help{font-size:12px; color:var(--muted); text-align:center; margin-top:10px}
+  /* ── رمز التحقق بالإيميل ── */
+  .code-sub{display:flex; align-items:center; gap:10px; margin:-2px 0 14px; font-size:13px; color:var(--muted)}
+  .code-sub .mail{width:36px; height:36px; border-radius:10px; background:var(--brand-soft); color:var(--brand); display:grid; place-items:center; flex:none; animation:fly .7s var(--ease) both}
+  .code-sub b{color:var(--ink); font-weight:600; direction:ltr; unicode-bidi:isolate}
+  .otp-row{display:flex; align-items:center; justify-content:space-between; gap:8px; margin-top:10px}
+  .otp-row .ttl{font-size:12.5px; color:var(--muted); font-variant-numeric:tabular-nums}
+  .otp-row .linkbtn:disabled{color:var(--muted); cursor:default; background:none}
+  @keyframes fly{0%{transform:translate(14px,8px) rotate(-12deg) scale(.6); opacity:0} 60%{transform:translate(-2px,-2px) rotate(4deg) scale(1.05); opacity:1} 100%{transform:none}}
 
   /* ── بطاقة الموظف ── */
   .emp{display:flex; align-items:center; gap:14px; padding:14px; border-radius:14px; background:var(--brand-soft); border:1px solid #cfe5dc; margin-bottom:20px}
@@ -211,6 +219,10 @@
           <button class="linkbtn" id="backToJob" type="button">تغيير</button>
         </div>
         <label class="lbl" id="codeLbl">أدخل رمزك السري</label>
+        <div class="code-sub hidden" id="codeSub">
+          <span class="mail" id="mailIc" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg></span>
+          <span>أرسلنا رمز من 6 أرقام إلى <b id="maskedEmail"></b></span>
+        </div>
         <div class="pin code" id="code" role="group" aria-labelledby="codeLbl">
           <input type="password" inputmode="numeric" autocomplete="off" maxlength="1" aria-label="الرمز 1">
           <input type="password" inputmode="numeric" autocomplete="off" maxlength="1" aria-label="الرمز 2">
@@ -219,7 +231,11 @@
           <input type="password" inputmode="numeric" autocomplete="off" maxlength="1" aria-label="الرمز 5">
           <input type="password" inputmode="numeric" autocomplete="off" maxlength="1" aria-label="الرمز 6">
         </div>
-        <div class="reveal"><button type="button" id="revealBtn" aria-pressed="false">إظهار الرمز</button></div>
+        <div class="reveal" id="revealRow"><button type="button" id="revealBtn" aria-pressed="false">إظهار الرمز</button></div>
+        <div class="otp-row hidden" id="otpRow">
+          <button class="linkbtn" id="resendBtn" type="button" disabled>إعادة الإرسال</button>
+          <span class="ttl" id="otpTtl"></span>
+        </div>
       </div>
       <div class="lookup-status" id="lookupStatus" aria-live="polite">4 أرقام</div>
       <div class="help hidden" id="codeHelp">نسيت رمزك؟ تواصل مع الإدارة لإعادة تعيينه</div>
@@ -409,6 +425,16 @@
       resumeSession: safe((token) => rpc('resume_session', { p_token: String(token || '') })),
       employeeLogin: safe((jobNo, pin, cid) => rpc('employee_login', { p_job_no: String(jobNo || ''), p_pin: String(pin || ''), p_cid: String(cid || '') })),
       endSession: safe((token) => rpc('end_session', { p_token: String(token || '') })),
+      // رمز التحقق بالإيميل — لو قاعدة البيانات قديمة يرجع NOFN والصفحة ترجع للرمز السري
+      requestOtp: async (jobNo, device) => {
+        try { return await rpc('request_otp', { p_job_no: String(jobNo || ''), p_device: String(device || '') }); }
+        catch (e) {
+          console.error(e);
+          if (/Could not find the function|schema cache|does not exist/i.test(String(e && e.message))) return fail('', 'NOFN');
+          return fail(dbMsg(e));
+        }
+      },
+      verifyOtp: safe((jobNo, code, cid) => rpc('verify_otp', { p_job_no: String(jobNo || ''), p_code: String(code || ''), p_cid: String(cid || '') })),
       submitInvoice: safe(async (p) => {
         p = p || {};
         let key = null, fname = '';
@@ -962,6 +988,7 @@
   var NEEDS_PIN = !IS_GAS && SupabaseServer.enabled;
   var lookupSeq = 0;
   var currentJob = '';
+  var codeMode = 'pin';   // 'otp' = رمز تحقق بالإيميل | 'pin' = الرمز السري (احتياطي)
 
   // نص فقط (بدون innerHTML) — آمن حتى لو تغيّرت رسائل الخادم
   function setPinStatus(msg, err, loading) {
@@ -1033,6 +1060,7 @@
 
   function showJobStage(msg, err) {
     lookupSeq++;
+    stopOtpTimers();
     $('codeStage').classList.add('hidden');
     $('codeHelp').classList.add('hidden');
     $('jobStage').classList.remove('hidden');
@@ -1043,23 +1071,98 @@
     jobBoxes.boxes[0].focus();
   }
 
-  function showCodeStage() {
+  function showCodeStage(mode, res) {
+    codeMode = mode;
+    var otp = mode === 'otp';
     $('jobShow').textContent = currentJob;
+    $('codeLbl').textContent = otp ? 'أدخل رمز التحقق' : 'أدخل رمزك السري';
+    $('codeSub').classList.toggle('hidden', !otp);
+    $('otpRow').classList.toggle('hidden', !otp);
+    $('revealRow').classList.toggle('hidden', otp);
+    $('codeHelp').textContent = otp ? 'ما وصلك؟ تفقّد مجلد السبام أو اطلب رمز جديد' : 'نسيت رمزك؟ تواصل مع الإدارة لإعادة تعيينه';
+    codeBoxes.boxes.forEach(function (b, i) {
+      b.type = otp ? 'text' : 'password';
+      b.setAttribute('autocomplete', otp && i === 0 ? 'one-time-code' : 'off');
+    });
+    if (otp) { $('maskedEmail').textContent = (res && res.email) || ''; restartAnim($('mailIc')); }
     $('jobStage').classList.add('hidden');
     $('codeStage').classList.remove('hidden');
     $('codeHelp').classList.remove('hidden');
     restartAnim($('codeStage'));
     codeBoxes.clear(); codeBoxes.enable(true);
-    setPinStatus('6 أرقام');
+    setPinStatus(otp ? (res && res.alreadySent ? 'أرسلنا لك رمز قبل قليل — استخدمه' : 'تفقّد الإيميل') : '6 أرقام');
+    if (otp) startOtpTimers(res && res.cooldown, res && res.ttl); else stopOtpTimers();
     codeBoxes.boxes[0].focus();
+  }
+
+  function deviceLabel() {
+    var ua = navigator.userAgent || '', b = 'متصفح', o = '';
+    if (/Edg\//.test(ua)) b = 'Edge';
+    else if (/SamsungBrowser/.test(ua)) b = 'Samsung Internet';
+    else if (/CriOS|Chrome\//.test(ua)) b = 'Chrome';
+    else if (/FxiOS|Firefox\//.test(ua)) b = 'Firefox';
+    else if (/Safari\//.test(ua)) b = 'Safari';
+    if (/iPhone/.test(ua)) o = 'iPhone';
+    else if (/iPad/.test(ua)) o = 'iPad';
+    else if (/Android/.test(ua)) o = 'Android';
+    else if (/Windows/.test(ua)) o = 'Windows';
+    else if (/Mac OS X/.test(ua)) o = 'macOS';
+    else if (/Linux/.test(ua)) o = 'Linux';
+    return b + (o ? ' · ' + o : '');
+  }
+
+  // عدّاد إعادة الإرسال + صلاحية الرمز
+  var cdTimer = null, ttlTimer = null, cdLeft = 0, ttlLeft = 0;
+  function stopOtpTimers() { clearInterval(cdTimer); clearInterval(ttlTimer); }
+  function renderResend() {
+    var b = $('resendBtn');
+    b.disabled = cdLeft > 0;
+    b.textContent = cdLeft > 0 ? 'إعادة الإرسال بعد ' + cdLeft + 'ث' : 'إعادة إرسال الرمز';
+  }
+  function renderTtl() {
+    var m = Math.floor(ttlLeft / 60), sec = ttlLeft % 60;
+    $('otpTtl').textContent = ttlLeft > 0 ? 'صالح ' + m + ':' + (sec < 10 ? '0' : '') + sec : 'انتهت صلاحية الرمز';
+  }
+  function startOtpTimers(cooldown, ttl) {
+    stopOtpTimers();
+    cdLeft = Math.max(0, Number(cooldown) || 60); ttlLeft = Math.max(0, Number(ttl) || 600);
+    renderResend(); renderTtl();
+    cdTimer = setInterval(function () { cdLeft = Math.max(0, cdLeft - 1); renderResend(); if (!cdLeft) clearInterval(cdTimer); }, 1000);
+    ttlTimer = setInterval(function () { ttlLeft = Math.max(0, ttlLeft - 1); renderTtl(); if (!ttlLeft) clearInterval(ttlTimer); }, 1000);
   }
 
   function onJobComplete(v) {
     currentJob = v;
-    // ما نسأل الخادم قبل الرمز ← ما ينكشف إذا الرقم الوظيفي موجود أو لا
-    if (NEEDS_PIN) { showCodeStage(); return; }
-    login(v, '', jobBoxes);
+    if (!NEEDS_PIN) { login(v, '', jobBoxes); return; }
+    // نطلب رمز تحقق بالإيميل (الرد واحد سواء الرقم موجود أو لا)
+    var my = ++lookupSeq;
+    jobBoxes.enable(false);
+    setPinStatus('جاري إرسال رمز التحقق…', false, true);
+    call('requestOtp', v, deviceLabel()).then(function (res) {
+      if (my !== lookupSeq) return;
+      if (res && res.ok) { jobBoxes.el.classList.add('ok'); vibrate(15); setTimeout(function () { showCodeStage('otp', res); }, 260); return; }
+      if (res && (res.code === 'MAILER' || res.code === 'NOFN')) { showCodeStage('pin'); return; }   // الإيميل غير مفعّل ← الرمز السري
+      setPinStatus((res && res.message) || 'تعذر إرسال الرمز', true);
+      jobBoxes.error();
+    }).catch(function () {
+      if (my !== lookupSeq) return;
+      setPinStatus('تعذر الاتصال، حاول مرة ثانية', true);
+      jobBoxes.error();
+    });
   }
+
+  $('resendBtn').addEventListener('click', function () {
+    var b = this, my = lookupSeq;
+    b.disabled = true; b.textContent = 'جاري الإرسال…';
+    call('requestOtp', currentJob, deviceLabel()).then(function (res) {
+      if (my !== lookupSeq) return;
+      if (res && res.ok) {
+        restartAnim($('mailIc')); codeBoxes.clear(); codeBoxes.enable(true); codeBoxes.boxes[0].focus();
+        setPinStatus(res.alreadySent ? 'الرمز السابق ما زال صالحاً' : 'تم إرسال رمز جديد ✓');
+        startOtpTimers(res.cooldown, res.ttl);
+      } else { toast((res && res.message) || 'تعذر الإرسال', true); renderResend(); }
+    }).catch(function () { toast('تعذر الاتصال', true); renderResend(); });
+  });
 
   function onCodeComplete(pinCode) { login(currentJob, pinCode, codeBoxes); }
 
@@ -1067,11 +1170,14 @@
     var my = ++lookupSeq;
     group.enable(false);
     setPinStatus('جاري التحقق…', false, true);
-    var req = NEEDS_PIN ? call('employeeLogin', jobNo, pinCode, clientId()) : call('lookupEmployee', jobNo, clientId());
+    var req = !NEEDS_PIN ? call('lookupEmployee', jobNo, clientId())
+      : codeMode === 'otp' ? call('verifyOtp', jobNo, pinCode, clientId())
+      : call('employeeLogin', jobNo, pinCode, clientId());
     req.then(function (res) {
       if (my !== lookupSeq) return;
       if (res && res.ok) {
         group.el.classList.add('ok');
+        stopOtpTimers();
         setPinStatus('✓');
         vibrate(15);
         setTimeout(function () { enterInvoiceStep(res); }, 280);

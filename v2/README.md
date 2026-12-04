@@ -9,6 +9,8 @@
 | `Admin.html` | لوحة الإدارة: مراجعة واعتماد الفواتير، إدارة الموظفين، التصدير CSV، سجل الأمان |
 | `config.js` | إعدادات الاتصال (Supabase أو Apps Script) |
 | `supabase.sql` | قاعدة بيانات Supabase: الجداول + الدوال + الحماية + تخزين المرفقات |
+| `Mailer.gs` | يرسل إيميل رمز التحقق (Apps Script صغير منفصل) |
+| `otp-email-preview.html` | معاينة شكل إيميل رمز التحقق |
 
 ## ✅ المستخدم حالياً: صفحات GitHub + قاعدة بيانات Supabase (الإصدار 3 — مُقوّى أمنياً)
 1. Supabase ← **SQL Editor** ← **New query** ← الصق `supabase.sql` كامل ← **Run** ← **Run this query**.
@@ -32,6 +34,34 @@
 | السجل الأمني | قفل الحسابات، حظر IP، تغيير الرموز، دخول المسؤول، محاولات التفعيل الخاطئة |
 
 > ⚠️ وضع Apps Script والوضع المحلي (بدون إعدادات) **غير مُقوّيين** ومخصصين للتجربة فقط، وما يدعمون الرمز السري.
+
+## 📧 رمز التحقق بالإيميل (الإصدار 4)
+بعد ما يدخل الموظف رقمه الوظيفي، يوصل رمز تحقق من 6 أرقام على **t13531608@gmail.com**، ويدخله الموظف عشان يكمل.
+الإرسال: `request_otp` في Supabase ← **pg_net** ← `Mailer.gs` (Apps Script) ← Gmail.
+> لين ما تكمّل الخطوات تحت، الصفحة تشتغل عادي بالرمز السري (ما يتعطل شي).
+
+1. Supabase ← **SQL Editor** ← الصق `supabase.sql` كامل ← **Run**. انسخ قيمة **mailer_secret** من النتيجة.
+2. [script.google.com](https://script.google.com) ← **New project** ← الصق `Mailer.gs` ← حط السر مكان `SECRET`.
+3. شغّل `testMail()` ← وافق على الصلاحيات ← تأكد إن الإيميل وصل (شكله في `otp-email-preview.html`).
+4. **Deploy ← New deployment ← Web app** ← Execute as: **Me** ← Who has access: **Anyone** ← انسخ رابط `/exec`.
+5. Supabase ← SQL Editor ← New query:
+   ```sql
+   insert into public.app_config (key, value) values ('mailer_url', 'https://script.google.com/macros/s/XXXX/exec')
+   on conflict (key) do update set value = excluded.value;
+   ```
+6. افتح صفحة الموظفين وجرّب.
+
+| | |
+|---|---|
+| الصلاحية | 10 دقائق، والرمز مخزّن bcrypt، وينحذف بعد الاستخدام |
+| إعادة الإرسال | بعد 60 ثانية، وحد 5 رموز بالساعة لكل موظف، و15 طلب بالساعة لكل IP، و90 باليوم للنظام |
+| التخمين | 5 محاولات خاطئة تلغي الرمز وتقفل الحساب 15 دقيقة (نفس قفل الرمز السري) |
+| الخصوصية | نفس الرد سواء الرقم الوظيفي موجود أو لا |
+| Mailer.gs | يرفض أي طلب بدون السر، أو أقدم من 5 دقائق، أو لإيميل غير المسموح |
+
+- تغيير الإيميل: `update public.app_config set value = 'name@example.com' where key = 'otp_email';` وأضفه في `ALLOWED_TO` داخل `Mailer.gs`.
+- الرجوع للرمز السري: `delete from public.app_config where key = 'mailer_url';`
+- حد Gmail المجاني تقريباً 100 إيميل باليوم.
 
 ## بديل (للتجربة فقط): صفحات GitHub + خادم Apps Script
 الموظفين يفتحون رابط GitHub، والبيانات كلها تنحفظ في Google Drive حقك ← تشتغل من أي جهاز.
