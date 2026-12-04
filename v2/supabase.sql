@@ -657,24 +657,28 @@ begin
 end $$;
 
 -- تعيين رمز سري لموظف (يلغي كل جلساته المفتوحة)
-create or replace function public.admin_set_pin(p_job_no text, p_pin text) returns jsonb
+-- المدير ما يختار الرمز: النظام يولّده ويرسله لإيميل الموظف (يظهر للمدير فقط لو ما انرسل)
+drop function if exists public.admin_set_pin(text, text);
+create or replace function public.admin_reset_pin(p_job_no text) returns jsonb
 language plpgsql security definer set search_path = public as $$
-declare v_job text := public._digits(p_job_no); v_pin text := public._digits(p_pin);
+declare v_job text := public._digits(p_job_no); v_pin text; v_sent boolean; v_email text;
 begin
   if not public.is_admin() then raise exception 'not admin'; end if;
-  if v_pin !~ '^[0-9]{6}$' then return public._fail('الرمز السري لازم يكون 6 أرقام'); end if;
-  if public._weak_pin(v_pin) then return public._fail('الرمز سهل التخمين (أرقام متكررة أو متسلسلة) — اختر رمز ثاني'); end if;
+  v_pin := public._random_pin();
   update public.employees
      set pin_hash = extensions.crypt(v_pin, extensions.gen_salt('bf', 10)), pin_set_at = now(), failed_pins = 0, locked_until = null
-   where job_no = v_job;
+   where job_no = v_job
+  returning email into v_email;
   if not found then return public._fail('الموظف غير موجود'); end if;
   delete from public.emp_sessions where job_no = v_job;
-  insert into public.security_log (msg) values ('تم تعيين رمز سري جديد للموظف ' || v_job);
-  return jsonb_build_object('ok', true, 'emailed', public._send_credentials(v_job, v_pin),
-    'email', (select email from public.employees where job_no = v_job));
+  delete from public.emp_otps where job_no = v_job;
+  v_sent := public._send_credentials(v_job, v_pin);
+  insert into public.security_log (msg) values ('تم إنشاء رمز سري جديد للموظف ' || v_job || case when v_sent then ' (أُرسل بالإيميل)' else '' end);
+  return jsonb_build_object('ok', true, 'emailed', v_sent, 'email', v_email,
+                            'pin', case when v_sent then null else v_pin end);
 end $$;
 
--- إنشاء رموز عشوائية لكل موظف نشط ما عنده رمز (ترجع الرموز مرة وحدة فقط)
+-- إنشاء رموز عشوائية لكل موظف نشط ما عنده رمز (ينرسل بالإيميل، ويرجع للمدير فقط رمز اللي ما انرسل له)
 create or replace function public.admin_generate_missing_pins() returns jsonb
 language plpgsql security definer set search_path = public as $$
 declare r record; v_pin text; v_out jsonb := '[]'::jsonb;
@@ -684,8 +688,11 @@ begin
     v_pin := public._random_pin();
     update public.employees set pin_hash = extensions.crypt(v_pin, extensions.gen_salt('bf', 10)), pin_set_at = now(),
            failed_pins = 0, locked_until = null where job_no = r.job_no;
-    v_out := v_out || jsonb_build_object('jobNo', r.job_no, 'name', r.name, 'pin', v_pin,
-                                         'emailed', public._send_credentials(r.job_no, v_pin));
+    if public._send_credentials(r.job_no, v_pin) then
+      v_out := v_out || jsonb_build_object('jobNo', r.job_no, 'name', r.name, 'emailed', true);
+    else
+      v_out := v_out || jsonb_build_object('jobNo', r.job_no, 'name', r.name, 'emailed', false, 'pin', v_pin);
+    end if;
   end loop;
   if jsonb_array_length(v_out) > 0 then
     insert into public.security_log (msg) values ('تم إنشاء رموز سرية لـ ' || jsonb_array_length(v_out) || ' موظف');
@@ -738,7 +745,7 @@ revoke all on function public._session_emp(text)            from public, anon, a
 revoke all on function public._token()                      from public, anon, authenticated;
 revoke all on function public._random_pin()                 from public, anon, authenticated;
 revoke all on function public._client_ip()                  from public, anon, authenticated;
-revoke all on function public.admin_set_pin(text, text)               from public, anon;
+revoke all on function public.admin_reset_pin(text)                   from public, anon;
 revoke all on function public.admin_generate_missing_pins()           from public, anon;
 revoke all on function public.admin_unlock_employee(text)             from public, anon;
 revoke all on function public.admin_revoke_sessions(text)             from public, anon;
@@ -775,7 +782,7 @@ grant execute on function public.is_admin()                               to ano
 grant execute on function public.admin_setup_needed()                     to authenticated;
 grant execute on function public.claim_admin(text)                        to authenticated;
 grant execute on function public.admin_months()                           to authenticated;
-grant execute on function public.admin_set_pin(text, text)                to authenticated;
+grant execute on function public.admin_reset_pin(text)                    to authenticated;
 grant execute on function public.admin_generate_missing_pins()            to authenticated;
 grant execute on function public.admin_unlock_employee(text)              to authenticated;
 grant execute on function public.admin_revoke_sessions(text)              to authenticated;
@@ -785,7 +792,7 @@ revoke all on public.invoices, public.security_log from anon;
 grant select, insert, update, delete on public.invoices, public.security_log to authenticated;
 grant usage, select on sequence public.security_log_id_seq to authenticated;
 
--- الموظفين: الإدارة تشوف كل شيء ما عدا الرمز المشفّر، والرمز ما يتغير إلا عن طريق admin_set_pin
+-- الموظفين: الإدارة تشوف كل شيء ما عدا الرمز المشفّر، والرمز ما يتغير إلا عن طريق admin_reset_pin
 revoke all on public.employees from anon, authenticated;
 grant select (job_no, name, dept, active, created_at, updated_at, pin_set_at, failed_pins, locked_until, email)
   on public.employees to authenticated;

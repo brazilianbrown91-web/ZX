@@ -613,7 +613,7 @@
         return ok({ token: 'supabase' });
       }),
 
-      adminSetPin: adm(async (sb, jobNo, pin) => rpc('admin_set_pin', { p_job_no: String(jobNo || ''), p_pin: String(pin || '') })),
+      adminResetPin: adm(async (sb, jobNo) => rpc('admin_reset_pin', { p_job_no: String(jobNo || '') })),
       adminGeneratePins: adm(async () => rpc('admin_generate_missing_pins')),
       adminUnlockEmployee: adm(async (sb, jobNo) => rpc('admin_unlock_employee', { p_job_no: String(jobNo || '') })),
       adminRevokeSessions: adm(async (sb, jobNo) => rpc('admin_revoke_sessions', { p_job_no: String(jobNo || '') })),
@@ -1844,45 +1844,30 @@
         ? '⚠️ ما انرسل الإيميل (إرسال الإيميلات غير مفعّل) — أعطه الرمز بنفسك.'
         : 'ℹ️ الموظف ما عنده إيميل — أضف إيميله من ✏️ عشان توصله البيانات تلقائياً، أو أعطه الرمز بنفسك.' });
 
-  const weakPin = (p) => /^(\d)\1{5}$/.test(p) || '01234567890'.includes(p) || '09876543210'.includes(p);
-  const randomPin = () => {
-    for (;;) {
-      const a = new Uint32Array(1); crypto.getRandomValues(a);
-      const p = String(a[0] % 1000000).padStart(6, '0');
-      if (!weakPin(p)) return p;
-    }
-  };
+  // الرمز السري: المدير ما يكتبه — النظام يولّده ويرسله لإيميل الموظف
+  function pinResult(res, e) {
+    return [
+      mailNote(res, e),
+      res.pin ? h('div', { class: 'pin-big', text: res.pin }) : null,
+      res.pin ? h('p', { class: 'desc', text: 'الرمز ما راح يظهر مرة ثانية.' }) : null
+    ];
+  }
 
   function pinForm(e) {
     openModal((m, close) => {
-      const inp = h('input', { class: 'input ltr pin-input', inputmode: 'numeric', maxlength: '6', autocomplete: 'off', placeholder: '••••••', 'aria-label': 'الرمز السري' });
-      inp.addEventListener('input', () => { inp.value = toDigits(inp.value).replace(/\D/g, '').slice(0, 6); });
-      const err = h('div', { class: 'err-msg', role: 'alert' });
-      const saveBtn = h('button', { class: 'btn', type: 'submit', text: 'حفظ الرمز' });
       const body = h('div');
-      const form = h('form', { autocomplete: 'off' },
-        h('div', { class: 'field' }, h('label', { text: 'رمز من 6 أرقام' }), inp),
-        h('button', { class: 'btn ghost', type: 'button', text: 'توليد رمز عشوائي', style: 'margin-bottom:6px', onclick: () => { inp.value = randomPin(); err.textContent = ''; } }),
-        err,
-        h('div', { class: 'modal-actions' }, h('button', { class: 'btn ghost', type: 'button', text: 'إلغاء', onclick: close }), saveBtn));
-      form.addEventListener('submit', async (ev) => {
-        ev.preventDefault();
-        const pin = inp.value;
-        if (!/^\d{6}$/.test(pin)) { err.textContent = 'الرمز لازم يكون 6 أرقام'; inp.focus(); return; }
-        if (weakPin(pin)) { err.textContent = 'الرمز سهل التخمين (متكرر أو متسلسل) — اختر رمز ثاني'; inp.focus(); return; }
-        setBtnBusy(saveBtn, true);
+      const genBtn = h('button', { class: 'btn', type: 'button', text: e.email ? 'إنشاء رمز جديد وإرساله بالإيميل' : 'إنشاء رمز جديد' });
+      genBtn.addEventListener('click', async () => {
+        setBtnBusy(genBtn, true, 'جاري الإنشاء…');
         try {
-          const res = await api('adminSetPin', e.jobNo, pin);
+          const res = await api('adminResetPin', e.jobNo);
           body.textContent = '';
-          const copyBtn = h('button', { class: 'btn ghost', type: 'button', text: 'نسخ', onclick: (x) => copyText(pin, x.currentTarget) });
-          body.append(
-            mailNote(res, e),
-            h('p', { class: 'desc', text: 'الرمز ما راح يظهر مرة ثانية، وكل جلسات ' + e.name + ' المفتوحة انتهت.' }),
-            h('div', { class: 'pin-big', text: pin }),
+          const copyBtn = res.pin ? h('button', { class: 'btn ghost', type: 'button', text: 'نسخ', onclick: (x) => copyText(res.pin, x.currentTarget) }) : null;
+          body.append(...pinResult(res, e).filter(Boolean),
+            h('p', { class: 'desc', text: 'كل جلسات ' + e.name + ' المفتوحة انتهت.' }),
             h('div', { class: 'modal-actions' }, copyBtn, h('button', { class: 'btn', type: 'button', text: 'تم', onclick: close })));
           loadEmployees();
-        } catch (ex) { err.textContent = ex.message; }
-        finally { setBtnBusy(saveBtn, false); }
+        } catch (ex) { toast(ex.message, true); setBtnBusy(genBtn, false); }
       });
       const revokeBtn = h('button', { class: 'btn danger-ghost', type: 'button', text: 'تسجيل خروجه من كل الأجهزة', onclick: async (ev) => {
         const b = ev.currentTarget; b.disabled = true;
@@ -1891,8 +1876,11 @@
         finally { b.disabled = false; }
       } });
       body.append(
-        h('p', { class: 'desc', text: (e.hasPin ? 'الرمز الحالي مضبوط ومشفّر (ما نقدر نعرضه). تعيين رمز جديد يلغي القديم ويخرجه من كل الأجهزة.' : 'هذا الموظف ما عنده رمز سري، فما يقدر يدخل للحين.') }),
-        form, h('div', { style: 'margin-top:14px; padding-top:12px; border-top:1px solid var(--line)' }, revokeBtn));
+        h('p', { class: 'desc', text: (e.hasPin ? 'الموظف عنده رمز سري مشفّر (ما يظهر لأحد). ' : 'هذا الموظف ما عنده رمز سري، فما يقدر يدخل للحين. ')
+          + 'الرمز الجديد يولّده النظام تلقائياً ويلغي القديم ويخرجه من كل الأجهزة.' }),
+        h('p', { class: 'desc', text: e.email ? '📧 يوصله على: ' + e.email : 'ℹ️ ما عنده إيميل — الرمز بيظهر لك هنا مرة وحدة عشان تعطيه له. أضف إيميله من ✏️ عشان يوصله تلقائياً.' }),
+        h('div', { class: 'modal-actions' }, h('button', { class: 'btn ghost', type: 'button', text: 'إلغاء', onclick: close }), genBtn),
+        h('div', { style: 'margin-top:14px; padding-top:12px; border-top:1px solid var(--line)' }, revokeBtn));
       m.append(h('h3', { text: 'الرمز السري — ' + e.name + ' (' + e.jobNo + ')' }), body);
     });
   }
@@ -1907,16 +1895,19 @@
     try {
       const res = await api('adminGeneratePins');
       const pins = res.pins || [];
-      const text = pins.map((x) => x.jobNo + '\t' + x.name + '\t' + x.pin).join('\n');
+      const manual = pins.filter((x) => x.pin);
+      const text = manual.map((x) => x.jobNo + '\t' + x.name + '\t' + x.pin).join('\n');
       openModal((m, close) => {
-        const copyBtn = h('button', { class: 'btn ghost', type: 'button', text: 'نسخ الكل', onclick: (x) => copyText('الرقم الوظيفي\tالاسم\tالرمز السري\n' + text, x.currentTarget) });
+        const copyBtn = manual.length ? h('button', { class: 'btn ghost', type: 'button', text: 'نسخ الرموز', onclick: (x) => copyText('الرقم الوظيفي\tالاسم\tالرمز السري\n' + text, x.currentTarget) }) : null;
         m.append(
           h('h3', { text: 'الرموز السرية الجديدة (' + pins.length + ')' }),
-          h('p', { class: 'desc', text: '⚠️ هذي الرموز ما راح تظهر مرة ثانية. ' + (pins.some((x) => x.emailed) ? 'اللي عندهم إيميل وصلتهم بياناتهم؛ الباقين ' : '') + 'انسخها الحين ووزّع كل رمز على صاحبه بشكل خاص.' }),
+          h('p', { class: 'desc', text: manual.length
+            ? '⚠️ اللي ما عندهم إيميل رموزهم ظاهرة هنا مرة وحدة فقط — وزّعها عليهم بشكل خاص. الباقين وصلتهم بالإيميل.'
+            : '📧 كل الموظفين وصلتهم أرقامهم الوظيفية ورموزهم السرية بالإيميل.' }),
           h('div', { style: 'max-height:50vh; overflow:auto' },
             h('table', { class: 'pins-table' },
               h('thead', null, h('tr', null, ['الرقم', 'الاسم', 'الرمز السري', 'الإيميل'].map((t) => h('th', { text: t, style: 'text-align:right' })))),
-              h('tbody', null, pins.map((x) => h('tr', null, h('td', { class: 'num', text: x.jobNo }), h('td', { text: x.name }), h('td', null, h('span', { class: 'mono', text: x.pin })),
+              h('tbody', null, pins.map((x) => h('tr', null, h('td', { class: 'num', text: x.jobNo }), h('td', { text: x.name }), h('td', null, x.pin ? h('span', { class: 'mono', text: x.pin }) : h('span', { text: '••••••', style: 'color:var(--muted)' })),
                 h('td', { text: x.emailed ? '📧 انرسل' : '—', style: 'font-size:12.5px; color:' + (x.emailed ? 'var(--brand)' : 'var(--muted)') })))))),
           h('div', { class: 'modal-actions' }, copyBtn, h('button', { class: 'btn', type: 'button', text: 'تم', onclick: close })));
       });
@@ -1961,16 +1952,14 @@
           // موظف جديد + عنده إيميل ← نولّد له رمز سري ونرسل له بياناته
           if (SUPA && !emp && mail && active.checked) {
             const e2 = (saved && saved.employee) || { jobNo: jobNo.value, name: name.value, email: mail };
-            const pin = randomPin();
             let res = null;
-            try { res = await api('adminSetPin', e2.jobNo, pin); } catch (ex) { toast(ex.message, true); }
+            try { res = await api('adminResetPin', e2.jobNo); } catch (ex) { toast(ex.message, true); }
             m.textContent = '';
-            const copyBtn = h('button', { class: 'btn ghost', type: 'button', text: 'نسخ الرمز', onclick: (x) => copyText(pin, x.currentTarget) });
+            const copyBtn = res && res.pin ? h('button', { class: 'btn ghost', type: 'button', text: 'نسخ الرمز', onclick: (x) => copyText(res.pin, x.currentTarget) }) : null;
             m.append(h('h3', { text: 'تمت إضافة ' + e2.name + ' ✓' }),
-              res ? mailNote(res, e2) : h('p', { class: 'desc', text: 'تعذر تعيين الرمز — اضغط 🔑 جنب الموظف.' }),
-              res ? h('div', { class: 'pin-big', text: pin }) : null,
-              h('p', { class: 'desc', text: 'الرقم الوظيفي: ' + e2.jobNo + (res ? ' — الرمز ما راح يظهر مرة ثانية.' : '') }),
-              h('div', { class: 'modal-actions' }, res ? copyBtn : null, h('button', { class: 'btn', type: 'button', text: 'تم', onclick: close })));
+              ...(res ? pinResult(res, e2) : [h('p', { class: 'desc', text: 'تعذر إنشاء الرمز — اضغط 🔑 جنب الموظف.' })]).filter(Boolean),
+              h('p', { class: 'desc', text: 'الرقم الوظيفي: ' + e2.jobNo }),
+              h('div', { class: 'modal-actions' }, copyBtn, h('button', { class: 'btn', type: 'button', text: 'تم', onclick: close })));
             await loadEmployees();
             return;
           }
