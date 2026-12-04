@@ -105,6 +105,9 @@ on conflict (key) do nothing;
 insert into public.app_config (key, value) values ('otp_email', 'brazilianbrown91@gmail.com') on conflict (key) do nothing;
 update public.app_config set value = 'brazilianbrown91@gmail.com' where key = 'otp_email' and value = 't13531608@gmail.com';
 insert into public.app_config (key, value) values ('site_url', 'https://brazilianbrown91-web.github.io/ZX/') on conflict (key) do nothing;
+-- هوية الإيميلات: اسم الشركة + رابط الشعار (PNG أو JPG — Gmail ما يعرض SVG)
+insert into public.app_config (key, value) values ('company_name', 'رفع الفواتير') on conflict (key) do nothing;
+insert into public.app_config (key, value) values ('logo_url', 'https://brazilianbrown91-web.github.io/ZX/v2/logo.png') on conflict (key) do nothing;
 insert into public.app_config (key, value)
 values ('mailer_secret', encode(extensions.gen_random_bytes(24), 'hex'))
 on conflict (key) do nothing;
@@ -362,6 +365,8 @@ begin
   perform net.http_post(
     url := (select value from public.app_config where key = 'mailer_url'),
     body := p || jsonb_build_object(
+      'company', coalesce((select value from public.app_config where key = 'company_name'), ''),
+      'logo', coalesce((select value from public.app_config where key = 'logo_url'), ''),
       'secret', (select value from public.app_config where key = 'mailer_secret'),
       'ts', floor(extract(epoch from now()))::bigint,
       'time', to_char(now() at time zone 'Asia/Riyadh', 'YYYY/MM/DD — HH12:MI AM')),
@@ -379,7 +384,7 @@ declare
   v_mask text := public._mask_email(v_to);
   v_code text;
   o      public.emp_otps;
-  c_ttl  constant int := 600;   -- صلاحية الرمز بالثواني
+  c_ttl  constant int := 300;   -- صلاحية الرمز بالثواني (5 دقائق)
   c_gap  constant int := 60;    -- أقل مدة بين رمزين
 begin
   if v_to = '' then return public._fail('ما فيه إيميل لإرسال رمز التحقق — تواصل مع الإدارة'); end if;
@@ -455,7 +460,7 @@ begin
     if public._rl_fail('otp:ip:' || v_ip, 15, 60, 60) = 0 then
       insert into public.security_log (msg) values ('حظر الجهاز ' || v_ip || ' ساعة بعد 15 طلب رمز تحقق');
     end if;
-    return jsonb_build_object('ok', true, 'otp', true, 'email', '', 'cooldown', 60, 'ttl', 600);
+    return jsonb_build_object('ok', true, 'otp', true, 'email', '', 'cooldown', 60, 'ttl', 300);
   end if;
   if e.locked_until > now() then
     return public._fail('الحساب مقفل مؤقتاً بسبب محاولات خاطئة، حاول بعد '
@@ -884,6 +889,10 @@ select
 --
 --  إيميل الإدارة (يوصله رمز التحقق للموظف اللي ما عنده إيميل):
 --  update public.app_config set value = 'name@example.com' where key = 'otp_email';
+--
+--  اسم الشركة وشعارها في الإيميلات:
+--  update public.app_config set value = 'اسم شركتك' where key = 'company_name';
+--  update public.app_config set value = 'https://…/logo.png' where key = 'logo_url';
 --
 --  إيقاف كل الإيميلات (الدخول يرجع للرمز السري فقط):
 --  delete from public.app_config where key = 'mailer_url';

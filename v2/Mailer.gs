@@ -25,8 +25,9 @@ const MAILER = {
   SECRET: 'الصق_mailer_secret_هنا',          // من نتيجة supabase.sql
   TEST_TO: 'brazilianbrown91@gmail.com',      // يوصله الإيميل التجريبي من testMail()
   ALLOWED_DOMAINS: [],                        // اختياري: ['company.com'] = ما يرسل إلا لهذي النطاقات (فاضي = أي إيميل)
-  APP_NAME: 'رفع الفواتير',
-  TTL_MIN: 10,                                // نفس صلاحية الرمز في supabase.sql
+  APP_NAME: 'رفع الفواتير',                    // الاسم الافتراضي (اسم الشركة الفعلي يجي من Supabase: company_name)
+  LOGO_URL: 'https://brazilianbrown91-web.github.io/ZX/v2/logo.png',   // الافتراضي (الفعلي من Supabase: logo_url)
+  TTL_MIN: 5,                                 // نفس صلاحية الرمز في supabase.sql
   MAX_AGE_SEC: 300                            // يرفض الطلبات الأقدم من 5 دقائق
 };
 
@@ -57,7 +58,9 @@ function doPost(e) {
     const info = {
       jobNo: clip_(d.jobNo, 10), name: clip_(d.name, 80), dept: clip_(d.dept, 80),
       device: clip_(d.device, 60) || 'متصفح ويب', ip: clip_(d.ip, 45), time: clip_(d.time, 40),
-      url: /^https:\/\/[^\s"'<>]+$/.test(String(d.url || '')) ? String(d.url).slice(0, 200) : ''
+      url: safeUrl_(d.url),
+      company: clip_(d.company, 60) || MAILER.APP_NAME,
+      logo: safeUrl_(d.logo) || MAILER.LOGO_URL
     };
     if (type === 'otp') sendOtp_(to, code, info); else sendCredentials_(to, code, info);
     return out_('sent');
@@ -76,7 +79,8 @@ function testMail() {
   const info = {
     jobNo: '1001', name: 'أحمد محمد', dept: 'المبيعات', device: 'Chrome · iPhone', ip: '203.0.113.7',
     time: Utilities.formatDate(new Date(), 'Asia/Riyadh', 'yyyy/MM/dd — hh:mm a'),
-    url: 'https://brazilianbrown91-web.github.io/ZX/'
+    url: 'https://brazilianbrown91-web.github.io/ZX/',
+    company: MAILER.APP_NAME, logo: MAILER.LOGO_URL
   };
   sendCredentials_(MAILER.TEST_TO, '', info);   // ترحيب
   sendOtp_(MAILER.TEST_TO, '482917', info);
@@ -88,139 +92,172 @@ function testMail() {
 function sendOtp_(to, code, info) {
   MailApp.sendEmail({
     to: to,
-    subject: 'رمز التحقق: ' + code + ' — ' + MAILER.APP_NAME,
-    name: MAILER.APP_NAME,
+    subject: 'رمز التحقق: ' + code + ' — ' + info.company,
+    name: info.company,
     htmlBody: buildOtpEmail_(code, info),
     body:
+      info.company + '\n\n' +
+      'مرحباً ' + info.name + '،\n' +
       'رمز التحقق: ' + code + '\n' +
-      'الموظف: ' + info.name + ' (' + info.jobNo + ')\n' +
-      'الجهاز: ' + info.device + '\n' +
-      'الوقت: ' + info.time + '\n\n' +
-      'الرمز صالح لمدة ' + MAILER.TTL_MIN + ' دقائق. إذا ما طلبت هذا الرمز تجاهل الرسالة.'
+      'الرقم الوظيفي: ' + info.jobNo + '\n' +
+      'وقت الطلب: ' + info.time + '\n\n' +
+      'الرمز صالح لمدة ' + MAILER.TTL_MIN + ' دقائق. إذا لم تقم بطلب هذا الرمز فتجاهل هذه الرسالة ولا تشاركه مع أي جهة.'
   });
 }
 
 function sendCredentials_(to, pin, info) {
   MailApp.sendEmail({
     to: to,
-    subject: (pin ? 'بيانات دخولك — ' : 'أهلاً بك في ') + MAILER.APP_NAME,
-    name: MAILER.APP_NAME,
+    subject: (pin ? 'بيانات دخولك — ' : 'مرحباً بك في ') + info.company,
+    name: info.company,
     htmlBody: buildCredentialsEmail_(pin, info),
     body:
-      'أهلاً ' + info.name + '،\n\n' +
-      'الرقم الوظيفي: ' + info.jobNo + '\n' +
+      'مرحباً ' + info.name + '،\n\n' +
+      'رقمك الوظيفي: ' + info.jobNo + '\n' +
       (pin ? 'الرمز السري: ' + pin + '\n' : '') +
       (info.url ? 'رابط رفع الفواتير: ' + info.url + '\n' : '') + '\n' +
-      'وقت الدخول: أدخل رقمك الوظيفي، ويوصلك رمز تحقق على هذا الإيميل.'
+      'عند الدخول: أدخل رقمك الوظيفي، وسيصلك رمز تحقق على هذا البريد.'
   });
 }
 
 const esc_ = function (s) {
   return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 };
-const F_ = "Tahoma, Arial, 'Segoe UI', sans-serif";
+const FONT_ = "'IBM Plex Sans Arabic', Tahoma, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif";
+const MONO_ = "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Courier New', monospace";
 
-function digitBoxes_(code, size) {
-  const w = size === 'sm' ? 36 : 44, fs = size === 'sm' ? 22 : 26;
-  return '<table class="dg" role="presentation" dir="ltr" border="0" cellpadding="0" cellspacing="0" style="direction:ltr;border-collapse:separate;"><tr>' +
-    String(code).split('').map(function (d, i, arr) {
-      return '<td width="' + w + '" align="center" style="width:' + w + 'px;padding:12px 0;background-color:#1b1f2a;border:1px solid #2a3040;border-radius:10px;' +
-        "font-family:'Courier New',Courier,monospace;font-size:" + fs + 'px;font-weight:bold;color:#ffffff;">' + esc_(d) + '</td>' +
-        (i < arr.length - 1 ? '<td width="8" style="width:8px;font-size:0;line-height:0;">&nbsp;</td>' : '');
-    }).join('') + '</tr></table>';
-}
-
-function infoRow_(k, v) {
-  return '<tr><td style="border:1px solid #252b38;padding:9px 12px;color:#7e879c;width:34%;">' + k + '</td>' +
-    '<td style="border:1px solid #252b38;padding:9px 12px;color:#e6e8f0;">' + v + '</td></tr>';
-}
-
-function buildCredentialsEmail_(pin, info) {
-  const label = function (t) {
-    return '<div style="font-family:' + F_ + ';font-size:13px;color:#7e879c;padding:18px 0 10px;">' + t + '</div>';
-  };
-  const button = info.url
-    ? '<tr><td align="center" style="padding:26px 20px 6px;">' +
-        '<a href="' + esc_(info.url) + '" style="display:inline-block;background-color:#2f6fed;color:#ffffff;font-family:' + F_ + ';font-size:15px;font-weight:bold;text-decoration:none;padding:13px 28px;border-radius:10px;">افتح صفحة رفع الفواتير</a>' +
-      '</td></tr>'
-    : '';
-  return layout_({
-    preheader: 'رقمك الوظيفي لنظام رفع الفواتير.',
-    icon: pin ? '&#128273;' : '&#128075;',
-    title: 'أهلاً ' + esc_(info.name),
-    subtitle: 'تم تسجيلك في نظام رفع الفواتير.',
-    body:
-      '<tr><td align="center" style="padding:8px 20px 0;">' +
-        label('رقمك الوظيفي') + digitBoxes_(info.jobNo, 'sm') +
-        (pin ? label('الرمز السري') + digitBoxes_(pin, 'sm') : '') +
-      '</td></tr>' + button +
-      '<tr><td class="px" style="padding:22px 40px 10px;">' +
-        '<div style="font-family:' + F_ + ';font-size:13px;line-height:1.8;color:#7e879c;text-align:right;">' +
-          '• وقت الدخول: أدخل رقمك الوظيفي، ويوصلك رمز تحقق من 6 أرقام على هذا الإيميل.<br>' +
-          '• لا تشارك رمز التحقق مع أي أحد — الإدارة ما راح تطلبه منك.' +
-        '</div>' +
-      '</td></tr>',
-    footer: 'وصلتك هذه الرسالة لأن الإدارة أضافتك لنظام رفع الفواتير.'
-  });
-}
-
+/** رمز التحقق — قالب «بوابة الهوية والوصول الآمن» */
 function buildOtpEmail_(code, info) {
-  return layout_({
-    preheader: 'أدخل الرمز المكوّن من 6 أرقام للمتابعة.',
-    icon: '&#128272;',
-    title: 'تحقق من هويتك',
-    subtitle: 'أدخل هذا الرمز في الصفحة اللي بدأت منها تسجيل الدخول.<br>الرمز صالح لمدة ' + MAILER.TTL_MIN + ' دقائق.',
-    body:
-      '<tr><td align="center" style="padding:22px 20px 8px;">' + digitBoxes_(code) + '</td></tr>' +
-      '<tr><td class="px" style="padding:26px 40px 10px;">' +
-        '<table role="presentation" width="100%" border="0" cellpadding="0" cellspacing="0" style="font-family:' + F_ + ';font-size:14px;line-height:1.5;">' +
-          infoRow_('الموظف', esc_(info.name) + ' <span style="color:#7e879c;">(' + esc_(info.jobNo) + ')</span>') +
-          (info.dept ? infoRow_('القسم', esc_(info.dept)) : '') +
-          infoRow_('الجهاز', '<span dir="ltr">' + esc_(info.device) + '</span>') +
-          (info.ip && info.ip !== 'unknown' ? infoRow_('عنوان IP', '<span dir="ltr">' + esc_(info.ip) + '</span>') : '') +
-          infoRow_('الوقت', '<span dir="ltr">' + esc_(info.time) + '</span>') +
-        '</table>' +
-        '<div style="font-family:' + F_ + ';font-size:13px;line-height:1.7;color:#7e879c;padding-top:14px;text-align:right;">إذا ما طلبت هذا الرمز، تجاهل الرسالة — ولا تشارك الرمز مع أي أحد.</div>' +
-      '</td></tr>',
-    footer: 'وصلتك هذه الرسالة لأن تسجيل دخول احتاج تحقق.'
+  return shell_(info, {
+    title: 'رمز التحقق الأمني',
+    preheader: info.company + ': رمز التحقق الخاص بك هو ' + code + ' — صالح لمدة ' + MAILER.TTL_MIN + ' دقائق.',
+    badge: 'تحقق ثنائي آمن',
+    eyebrow: 'إشعار مصادقة الدخول',
+    heading: 'مرحباً ' + esc_(info.name) + '،',
+    intro: 'تم إنشاء طلب دخول مرتبط بالرقم الوظيفي <strong style="color:#0b192c;font-weight:600;">' + esc_(info.jobNo) +
+           '</strong>. استخدم رمز التحقق التالي لإتمام عملية الدخول إلى حسابك:',
+    boxLabel: 'رمز التحقق لمرة واحدة',
+    boxValue: code,
+    boxNote: 'ينتهي خلال <strong style="color:#334155;">' + MAILER.TTL_MIN + ' دقائق</strong>',
+    meta: [['الرقم الوظيفي:', info.jobNo], ['وقت الطلب:', info.time]],
+    note: 'إذا لم تقم بطلب هذا الرمز، فلا تشاركه مع أي جهة وتجاهل هذه الرسالة، أو أبلغ فريق أمن المعلومات فوراً لتأمين حسابك.'
   });
 }
 
-function layout_(o) {
-  const F = F_;
+/** رسالة الترحيب (والرمز السري في الوضع الاحتياطي) — نفس القالب */
+function buildCredentialsEmail_(pin, info) {
+  return shell_(info, {
+    title: 'مرحباً بك',
+    preheader: info.company + ': رقمك الوظيفي ' + info.jobNo + ' — ادخل به لرفع فواتيرك.',
+    badge: 'حساب جديد',
+    eyebrow: 'تم تفعيل حسابك',
+    heading: 'مرحباً ' + esc_(info.name) + '،',
+    intro: 'تمت إضافتك إلى نظام رفع الفواتير في <strong style="color:#0b192c;font-weight:600;">' + esc_(info.company) +
+           '</strong>. هذا رقمك الوظيفي اللي تدخل فيه:',
+    boxLabel: pin ? 'الرقم الوظيفي / الرمز السري' : 'رقمك الوظيفي',
+    boxValue: pin ? info.jobNo + ' / ' + pin : info.jobNo,
+    boxNote: pin ? 'احتفظ بالرمز لنفسك' : 'عند الدخول يوصلك <strong style="color:#334155;">رمز تحقق</strong> على هذا البريد',
+    button: info.url ? { href: info.url, text: 'افتح صفحة رفع الفواتير' } : null,
+    meta: info.dept ? [['القسم:', info.dept], ['تاريخ الإضافة:', info.time]] : [['تاريخ الإضافة:', info.time]],
+    note: 'لن نطلب منك أبداً مشاركة رمز التحقق مع أي شخص، بما في ذلك الإدارة.'
+  });
+}
+
+/** الهيكل المشترك للقالب */
+function shell_(info, o) {
+  const company = esc_(info.company);
+  const logo = info.logo
+    ? '<img src="' + esc_(info.logo) + '" alt="' + company + '" width="34" height="34" style="display:block;width:34px;height:34px;border-radius:8px;border:0;outline:none;text-decoration:none;">'
+    : '<div style="width:34px;height:34px;border-radius:8px;background-color:#0b192c;color:#ffffff;font-weight:700;font-size:16px;line-height:34px;text-align:center;">' +
+        esc_(String(info.company).trim().charAt(0)) + '</div>';
+
+  const meta = (o.meta || []).map(function (m, i, arr) {
+    return '<td class="meta-stack" ' + (i === arr.length - 1 && arr.length > 1 ? 'align="left" ' : '') +
+      'style="font-size:12px;color:#64748b;' + (i < arr.length - 1 ? 'padding-left:12px;' : '') + '">' +
+      '<span style="color:#94a3b8;">' + esc_(m[0]) + '</span> ' +
+      '<strong style="color:#334155;' + (/^[\d\s\/:—APM]+$/.test(String(m[1])) ? 'direction:ltr;unicode-bidi:isolate;' : '') + '">' + esc_(m[1]) + '</strong></td>';
+  }).join('');
+
+  const button = o.button
+    ? '<table border="0" cellpadding="0" cellspacing="0" width="100%" style="margin:0 0 22px 0;"><tr><td align="center">' +
+        '<a href="' + esc_(o.button.href) + '" style="display:inline-block;background-color:#1d4ed8;color:#ffffff;font-family:' + FONT_ + ';font-size:14px;font-weight:600;text-decoration:none;padding:12px 26px;border-radius:10px;">' +
+        esc_(o.button.text) + '</a></td></tr></table>'
+    : '';
+
   return '' +
-'<!doctype html>' +
-'<html lang="ar" dir="rtl"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">' +
-'<meta http-equiv="X-UA-Compatible" content="IE=edge"><title>' + esc_(MAILER.APP_NAME) + '</title>' +
-'<style>body{margin:0;padding:0;-webkit-text-size-adjust:100%;-ms-text-size-adjust:100%}table,td{border-collapse:collapse}' +
-'@media only screen and (max-width:479px){.px{padding-left:20px!important;padding-right:20px!important}.dg td[width="44"]{width:38px!important;font-size:22px!important}}</style>' +
-'</head>' +
-'<body dir="rtl" style="margin:0;padding:0;word-spacing:normal;background-color:#0b0d12;">' +
-'<div style="display:none;font-size:1px;color:#0b0d12;line-height:1px;max-height:0;max-width:0;opacity:0;overflow:hidden;">' + o.preheader + '</div>' +
-'<table role="presentation" width="100%" border="0" cellpadding="0" cellspacing="0" style="background-color:#0b0d12;">' +
-'<tr><td align="center" style="padding:32px 12px;">' +
+'<!DOCTYPE html>' +
+'<html lang="ar" dir="rtl"><head>' +
+'<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">' +
+'<meta http-equiv="X-UA-Compatible" content="IE=edge"><meta name="color-scheme" content="light"><meta name="supported-color-schemes" content="light">' +
+'<title>' + esc_(o.title) + ' | ' + company + '</title>' +
+'<style>' +
+"@import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap');" +
+'body,table,td,a{-webkit-text-size-adjust:100%;-ms-text-size-adjust:100%}table,td{mso-table-lspace:0pt;mso-table-rspace:0pt}' +
+'img{-ms-interpolation-mode:bicubic;border:0;outline:none;text-decoration:none}' +
+'body{margin:0!important;padding:0!important;width:100%!important;background-color:#eef2f6;font-family:' + FONT_ + '}' +
+'@media screen and (max-width:600px){.wrapper-padding{padding:20px 12px!important}.card-padding{padding:28px 20px!important}' +
+'.header-padding{padding:24px 20px!important}.otp-digits{font-size:30px!important;letter-spacing:8px!important}' +
+'.meta-stack{display:block!important;width:100%!important;text-align:right!important;padding-bottom:8px!important}}' +
+'</style></head>' +
+'<body style="margin:0;padding:0;background-color:#eef2f6;direction:rtl;">' +
 
-  '<table role="presentation" width="100%" border="0" cellpadding="0" cellspacing="0" style="max-width:600px;background-color:#12151d;border-radius:18px;border-collapse:separate;overflow:hidden;">' +
+'<div style="display:none;max-height:0px;overflow:hidden;mso-hide:all;">' + esc_(o.preheader) + '</div>' +
 
-  '<tr><td class="px" style="padding:24px 36px;">' +
-    '<table role="presentation" width="100%" border="0" cellpadding="0" cellspacing="0"><tr>' +
-      '<td align="right" style="font-family:' + F + ';font-size:18px;font-weight:bold;color:#ffffff;">' + esc_(MAILER.APP_NAME) + '</td>' +
-      '<td align="left" style="font-family:' + F + ';font-size:12px;letter-spacing:1px;color:#7e879c;">حماية الحساب</td>' +
+'<table border="0" cellpadding="0" cellspacing="0" width="100%" style="background-color:#eef2f6;" class="wrapper-padding"><tr>' +
+'<td align="center" style="padding:40px 16px;">' +
+
+  '<table border="0" cellpadding="0" cellspacing="0" width="100%" style="max-width:580px;background-color:#ffffff;border-radius:14px;overflow:hidden;border:1px solid #dce3ec;box-shadow:0 10px 30px rgba(11,25,44,0.06);">' +
+
+  // الشريط العلوي
+  '<tr><td bgcolor="#1d4ed8" style="height:4px;background-color:#1d4ed8;background:linear-gradient(90deg,#0b192c 0%,#1d4ed8 55%,#0ea5e9 100%);font-size:0;line-height:0;">&nbsp;</td></tr>' +
+
+  // الترويسة + الشعار
+  '<tr><td class="header-padding" style="padding:28px 36px;border-bottom:1px solid #edf2f7;background-color:#ffffff;">' +
+    '<table border="0" cellpadding="0" cellspacing="0" width="100%"><tr>' +
+      '<td align="right" valign="middle">' +
+        '<table border="0" cellpadding="0" cellspacing="0"><tr>' +
+          '<td valign="middle" style="padding-left:10px;">' + logo + '</td>' +
+          '<td valign="middle" style="font-family:' + FONT_ + ';">' +
+            '<div style="font-size:15px;font-weight:700;color:#0b192c;line-height:1.2;">' + company + '</div>' +
+            '<div style="font-size:11px;font-weight:500;color:#64748b;margin-top:2px;">بوابة الهوية والوصول الآمن</div>' +
+          '</td>' +
+        '</tr></table>' +
+      '</td>' +
+      '<td align="left" valign="middle">' +
+        '<span style="display:inline-block;background-color:#f0f7ff;color:#1d4ed8;border:1px solid #bfdbfe;font-family:' + FONT_ + ';font-size:11px;font-weight:600;padding:5px 10px;border-radius:999px;">' + esc_(o.badge) + '</span>' +
+      '</td>' +
     '</tr></table>' +
   '</td></tr>' +
 
-  '<tr><td class="px" align="center" style="padding:26px 44px 8px;">' +
-    '<table role="presentation" border="0" cellpadding="0" cellspacing="0" style="border-collapse:separate;"><tr>' +
-      '<td align="center" valign="middle" width="56" height="56" style="width:56px;height:56px;background-color:#1b1f2a;border:1px solid #2a3040;border-radius:28px;font-size:26px;line-height:56px;">' + o.icon + '</td>' +
+  // المحتوى
+  '<tr><td class="card-padding" style="padding:36px 36px 32px 36px;text-align:right;font-family:' + FONT_ + ';">' +
+    '<p style="margin:0 0 10px 0;font-size:13px;font-weight:600;color:#1d4ed8;letter-spacing:0.2px;">' + esc_(o.eyebrow) + '</p>' +
+    '<h1 style="margin:0 0 16px 0;font-size:22px;font-weight:700;color:#0b192c;line-height:1.35;">' + o.heading + '</h1>' +
+    '<p style="margin:0 0 24px 0;font-size:15px;line-height:1.75;color:#475569;">' + o.intro + '</p>' +
+
+    '<table border="0" cellpadding="0" cellspacing="0" width="100%" style="margin:0 0 26px 0;"><tr>' +
+      '<td align="center" style="background-color:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:24px 20px;">' +
+        '<div style="font-size:12px;font-weight:600;color:#64748b;margin-bottom:10px;">' + esc_(o.boxLabel) + '</div>' +
+        '<div class="otp-digits" style="font-family:' + MONO_ + ';font-size:36px;font-weight:700;color:#0b192c;letter-spacing:12px;line-height:1.2;direction:ltr;unicode-bidi:isolate;user-select:all;">' + esc_(o.boxValue) + '</div>' +
+        '<div style="margin-top:12px;font-size:12px;color:#64748b;">' + o.boxNote + '</div>' +
+      '</td>' +
     '</tr></table>' +
-    '<div style="font-family:' + F + ';font-size:26px;font-weight:bold;line-height:1.3;color:#ffffff;padding:18px 0 8px;">' + o.title + '</div>' +
-    '<div style="font-family:' + F + ';font-size:15px;line-height:1.8;color:#9aa2b6;">' + o.subtitle + '</div>' +
+
+    button +
+
+    (meta ? '<table border="0" cellpadding="0" cellspacing="0" width="100%" style="background-color:#f8fafc;border-radius:10px;margin-bottom:22px;border:1px solid #edf2f7;"><tr><td style="padding:14px 16px;">' +
+      '<table border="0" cellpadding="0" cellspacing="0" width="100%"><tr>' + meta + '</tr></table></td></tr></table>' : '') +
+
+    '<table border="0" cellpadding="0" cellspacing="0" width="100%"><tr>' +
+      '<td style="border-right:3px solid #1d4ed8;padding-right:14px;font-size:13px;line-height:1.7;color:#475569;">' + esc_(o.note) + '</td>' +
+    '</tr></table>' +
   '</td></tr>' +
 
-  o.body +
-
-  '<tr><td align="center" style="background-color:#0f121a;padding:24px 40px 28px;font-family:' + F + ';font-size:11px;line-height:1.8;color:#646c80;">' +
-    esc_(MAILER.APP_NAME) + ' · ' + o.footer +
+  // التذييل
+  '<tr><td style="background-color:#f8fafc;padding:22px 36px;border-top:1px solid #edf2f7;text-align:center;font-family:' + FONT_ + ';">' +
+    '<p style="margin:0 0 6px 0;font-size:12px;font-weight:600;color:#475569;">' + company + '</p>' +
+    '<p style="margin:0;font-size:11px;line-height:1.7;color:#94a3b8;">رسالة نظام آلية — يرجى عدم الرد على هذا البريد الإلكتروني.<br>&copy; ' +
+      new Date().getFullYear() + ' ' + company + '. جميع الحقوق محفوظة.</p>' +
   '</td></tr>' +
 
   '</table>' +
@@ -232,6 +269,11 @@ function layout_(o) {
 
 function out_(msg) {
   return ContentService.createTextOutput(String(msg)).setMimeType(ContentService.MimeType.TEXT);
+}
+
+function safeUrl_(v) {
+  const u = String(v || '').trim();
+  return /^https:\/\/[^\s"'<>]+$/.test(u) ? u.slice(0, 300) : '';
 }
 
 function clip_(v, n) {
