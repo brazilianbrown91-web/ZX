@@ -12,9 +12,7 @@
     "transcribe": "tsx scripts/transcribe.ts",
     "suggest": "tsx scripts/suggest-overlays.ts",
     "export": "tsx scripts/export.ts",
-    "sample": "tsx scripts/make-sample.ts",
-    "setup": "tsx scripts/setup.ts",
-    "doctor": "tsx scripts/doctor.ts"
+    "sample": "tsx scripts/make-sample.ts"
   },
   "dependencies": {
     "@fontsource/almarai": "^5.3.0",
