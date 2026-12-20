@@ -8,6 +8,8 @@ const { emailSchema, reportSchema, sheetSchema } = require('./schemas');
 const ROOT = path.join(__dirname, '..');
 const TEST = process.argv.includes('--test');
 const PUBLIC = process.argv.includes('--public');
+const REMOTE = process.argv.includes('--remote');
+const bn = (f) => (REMOTE ? f.replace('.js', '_remote.js') : f);
 const rd = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
 const keyFile = path.join(__dirname, '.access_key');
 if (!fs.existsSync(keyFile)) fs.writeFileSync(keyFile, crypto.randomBytes(24).toString('base64url'));
@@ -137,7 +139,7 @@ link('Gmail · Get Unread', 'Email · Format Inbox');
 link('Email · Format Inbox', 'Respond · Inbox');
 
 // 2 email_triage (+ auto mode)
-codeNode('Email · Build', [700, 360], code('email_build.js', { __SYSTEM__: prompt('email-agent.md'), __SCHEMA__: JSON.stringify(emailSchema) }), 'System Prompt + JSON Schema لوكيل البريد');
+codeNode('Email · Build', [700, 360], code(bn('email_build.js'), { __SYSTEM__: prompt('email-agent.md'), __SCHEMA__: JSON.stringify(emailSchema) }), 'System Prompt + JSON Schema لوكيل البريد');
 llm('OpenAI · Email', [920, 360]);
 codeNode('Email · Parse', [1140, 360], code('email_parse.js'), 'تحقق + قواعد التصعيد');
 ifNode('Escalate?', [1360, 360], '={{ $json.escalate }}', isTrue);
@@ -228,7 +230,7 @@ link('Gmail · Create Draft', 'Email · Done');
 link('Email · Done', 'Respond · Gmail Action');
 
 // 5 report
-codeNode('Report · Build', [700, 1240], code('report_build.js', { __SYSTEM__: prompt('reports-agent.md'), __SCHEMA__: JSON.stringify(reportSchema) }), 'System Prompt + JSON Schema لوكيل التقارير');
+codeNode('Report · Build', [700, 1240], code(bn('report_build.js'), { __SYSTEM__: prompt('reports-agent.md'), __SCHEMA__: JSON.stringify(reportSchema) }), 'System Prompt + JSON Schema لوكيل التقارير');
 llm('OpenAI · Report', [920, 1240]);
 codeNode('Report · Parse', [1140, 1240], code('report_parse.js'), 'إعادة حساب الانحرافات والحالات حتمياً');
 telegram('Telegram · Report', [1360, 1240], '={{ $json.telegram_text }}');
@@ -240,7 +242,7 @@ link('Report · Parse', 'Telegram · Report');
 link('Telegram · Report', 'Respond · Report');
 
 // 6 sheet
-codeNode('Sheet · Build', [700, 1440], code('sheet_build.js', { __SYSTEM__: prompt('sheets-agent.md'), __SCHEMA__: JSON.stringify(sheetSchema) }), 'System Prompt + JSON Schema لوكيل الجداول');
+codeNode('Sheet · Build', [700, 1440], code(bn('sheet_build.js'), { __SYSTEM__: prompt('sheets-agent.md'), __SCHEMA__: JSON.stringify(sheetSchema) }), 'System Prompt + JSON Schema لوكيل الجداول');
 llm('OpenAI · Sheet', [920, 1440]);
 codeNode('Sheet · Parse', [1140, 1440], code('sheet_parse.js'), 'فاحص الصيغ Formula Linter');
 telegram('Telegram · Sheet', [1360, 1440], '={{ $json.telegram_text }}');
@@ -273,6 +275,6 @@ const workflow = {
 };
 const outDir = path.join(ROOT, 'n8n');
 fs.mkdirSync(outDir, { recursive: true });
-const out = path.join(outDir, TEST ? 'ai-hub-workflow.test.json' : PUBLIC ? 'ai-hub-workflow.json' : 'ai-hub-workflow.PRIVATE.json');
+const out = path.join(outDir, (REMOTE ? 'remote-' : '') + (TEST ? 'ai-hub-workflow.test.json' : PUBLIC ? 'ai-hub-workflow.json' : 'ai-hub-workflow.PRIVATE.json'));
 fs.writeFileSync(out, JSON.stringify(workflow, null, 2));
 console.log('wrote', out, nodes.length, 'nodes; ACCESS_KEY length', ACCESS_KEY.length);

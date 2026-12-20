@@ -1,4 +1,7 @@
 const items = $input.all().map((i) => i.json);
+if (items.length === 1 && items[0].route && items[0]._cfg) {
+  return [{ json: { response: { ok: false, error: 'Gmail غير مربوط بعد — اربط حساب Gmail في n8n وفعّل عقدة Gmail · Get Unread. تقدر تلصق الرسالة يدوياً الحين.' } } }];
+}
 if (items.length === 1 && items[0].error) {
   return [{ json: { response: { ok: false, error: 'تعذّر قراءة Gmail: ' + String(items[0].error.message || items[0].error).slice(0, 200) } } }];
 }
