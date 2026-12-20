@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>إعدادات الربط — مركز الوكلاء</title>
+</head>
+<body>
+<h1>إعدادات الربط مع n8n</h1>
+
+<p>حالة الاتصال: <b id="status">جارٍ الفحص…</b></p>
+
+<form id="f">
+  <p>
+    <label for="wh">رابط الويب هوك (Production URL):</label><br>
+    <input id="wh" type="url" size="60" dir="ltr" placeholder="https://xxxx.app.n8n.cloud/webhook/ai-hub">
+  </p>
+  <p>
+    <button type="submit">حفظ</button>
+    <button type="button" id="test">فحص الاتصال</button>
+    <button type="button" id="reset">الرجوع للرابط الافتراضي</button>
+    <button type="button" id="demo">وضع تجريبي (بدون n8n)</button>
+  </p>
+</form>
+
+<p id="msg"></p>
+<p><a href="index.html">← الرجوع إلى الموقع</a></p>
+
+<script>
+  var DEFAULT_WEBHOOK = 'https://zyxt.app.n8n.cloud/webhook/ai-hub'; // نفس الرابط الافتراضي في assets/app.js
+  var KEY = 'aihub.settings.v1';
+  function load() { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { return {}; } }
+  function current() { var s = load(); return typeof s.webhook === 'string' ? s.webhook : DEFAULT_WEBHOOK; }
+  function save(url) {
+    try { var s = load(); s.webhook = url; localStorage.setItem(KEY, JSON.stringify(s)); sessionStorage.removeItem('aihub.session.v1'); } catch (e) {}
+  }
+  var wh = document.getElementById('wh'), st = document.getElementById('status'), msg = document.getElementById('msg');
+
+  function check() {
+    var url = current();
+    if (!url) { st.textContent = 'وضع تجريبي — غير مربوط بـ n8n'; return; }
+    st.textContent = 'جارٍ الفحص…';
+    fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ route: 'ping' }) })
+      .then(function (r) { return r.text().then(function (t) { return { code: r.status, t: t }; }); })
+      .then(function (x) {
+        var j = null; try { j = JSON.parse(x.t); } catch (e) {}
+        if (j && (j.ok || x.code === 401)) st.textContent = 'متصل بـ n8n ✓';
+        else if (x.code === 404) st.textContent = 'غير متصل — الـ Workflow غير مفعّل (Activate) أو الرابط خطأ';
+        else if (j && j.error) st.textContent = 'متصل مع ملاحظة: ' + j.error;
+        else st.textContent = 'غير متصل — رد غير متوقع (' + x.code + ')';
+      })
+      .catch(function () { st.textContent = 'غير متصل — تأكد من الرابط وأن الـ Workflow مفعّل (Activate)'; });
+  }
+
+  wh.value = current();
+  document.getElementById('f').onsubmit = function (e) {
+    e.preventDefault();
+    var v = wh.value.trim();
+    if (v && !/^https?:\/\/.+/i.test(v)) { msg.textContent = 'الرابط يجب أن يبدأ بـ https://'; return; }
+    save(v); msg.textContent = 'تم الحفظ. سجّل الدخول من جديد في الموقع.'; check();
+  };
+  document.getElementById('test').onclick = check;
+  document.getElementById('reset').onclick = function () { wh.value = DEFAULT_WEBHOOK; save(DEFAULT_WEBHOOK); msg.textContent = 'تم الرجوع للرابط الافتراضي.'; check(); };
+  document.getElementById('demo').onclick = function () { wh.value = ''; save(''); msg.textContent = 'تم التحويل للوضع التجريبي (admin / demo).'; check(); };
+  check();
+</script>
+</body>
+</html>

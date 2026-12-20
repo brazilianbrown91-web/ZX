@@ -181,8 +181,7 @@
     app.innerHTML = `
     <header class="sky">
       ${skyTop(`<span class="pill-btn logo"><span class="dot"></span>مركز الوكلاء</span><span class="navgroup"></span>
-        <span class="pill-btn hide-m"><span class="live-dot ${demo ? 'demo' : ''}"></span>${demo ? 'وضع تجريبي' : 'متصل بـ n8n'}</span>
-        <button class="pill-btn" id="openSettings">${ic('gear')} إعدادات الربط</button>`)}
+`)}
       <div class="hero-c"><div class="hello">أهلاً! هذا</div><div class="puffy">مركز الوكلاء</div>
         <p>ثلاثة وكلاء أذكياء للبريد والتقارير والجداول، مربوطون بـ n8n — ولا يُرسل شيء قبل اعتمادك.</p></div>
     </header>
@@ -206,7 +205,6 @@
       </div>
     </div></main>`;
     $('#eye').onclick = () => { const p = $('#p'); p.type = p.type === 'password' ? 'text' : 'password'; };
-    $('#openSettings').onclick = openSettings;
     (demo ? $('#p') : $('#u')).focus();
     $('#loginForm').onsubmit = async (e) => {
       e.preventDefault();
@@ -272,19 +270,16 @@
     app.innerHTML = `
     <header class="sky" style="${page === 'hub' ? '' : 'padding-bottom:60px'}">
       ${skyTop(`<a class="pill-btn logo" href="#/hub"><span class="dot"></span>مركز الوكلاء</a><span class="navgroup">${nav}</span>
-        <button class="pill-btn hide-m" id="sideSettings"><span class="live-dot ${demo ? 'demo' : ''}"></span>${demo ? 'تجريبي' : 'متصل'}</button>
         <button class="pill-btn" id="logoutBtn">${ic('out')} خروج</button>`)}
       ${hero}
     </header>
     <main class="panel">
-      ${demo ? `<div class="banner">${ic('alert')}<div><b>وضع العرض التجريبي</b> — النتائج أمثلة جاهزة. لتشغيل الوكلاء فعلياً أضف رابط n8n من <a href="javascript:void 0" id="bSet">إعدادات الربط</a>.</div></div>` : ''}
+      ${demo ? `<div class="banner">${ic('alert')}<div><b>وضع العرض التجريبي</b> — النتائج أمثلة جاهزة. لتشغيل الوكلاء فعلياً أضف رابط n8n من صفحة <a href="settings.html">الإعدادات</a>.</div></div>` : ''}
       <div class="panel-in" id="page"></div>
       <footer class="foot"><span>© ${new Date().getFullYear()} ${esc(sess.company || 'AI Agents Hub')}</span><span>مدعوم بـ n8n · Webhooks · REST APIs</span></footer>
     </main>
     <nav class="mobile-nav" aria-label="التنقل">${['hub', 'email', 'report', 'sheet'].map((p) => `<a href="#/${p}" ${p === page ? 'aria-current="page"' : ''}>${ic(PAGES[p].icon)}${NAVT[p]}</a>`).join('')}</nav>`;
     $('#logoutBtn').onclick = () => logout(false);
-    $('#sideSettings').onclick = openSettings;
-    if ($('#bSet')) $('#bSet').onclick = openSettings;
     const body = document.createElement('div'); $('#page').appendChild(body);
     ({ hub: pageHub, email: pageEmail, report: pageReport, sheet: pageSheet })[page](body);
     window.scrollTo(0, 0);
@@ -305,7 +300,7 @@
       </a>`;
     const logs = acts.slice(0, 3);
     el.innerHTML = `
-      <div class="sec-row"><h3 class="sec-title">وكلاؤنا</h3><span class="spacer"></span><span class="status-pill"><span class="live-dot ${isDemo() ? 'demo' : ''}"></span><span id="connS">${isDemo() ? 'وضع تجريبي' : 'جارٍ الفحص…'}</span></span></div>
+      <div class="sec-row"><h3 class="sec-title">وكلاؤنا</h3></div>
       <div class="bento">
         ${tile('email', 't-email', true, 'وكيل البريد', 'يصنّف ويستخرج المهام ويصيغ الرد — والمعقد يُصعّد لتيليجرام', '✉️ Gmail', 'رسالة')}
         ${tile('report', 't-report', false, 'وكيل التقارير', 'يومي · أسبوعي · شهري · سنوي — PDF وWord', '📊 تقارير', 'تقرير')}
@@ -330,8 +325,6 @@
         <div class="rule"><b>اعتماد بشري</b><span>لا إرسال قبل <code>requires_approval</code></span></div>
       </div>`;
     if ($('#clrAct')) $('#clrAct').onclick = () => { storage.del(LS_ACT); pageHub(el); };
-    if (!isDemo()) api('ping', {}, 15000).then((r) => { const n = $('#connS'); if (n) n.textContent = 'متصل · ' + (r.model || ''); })
-      .catch(() => { const n = $('#connS'); if (n) n.textContent = 'غير متصل'; });
   }
 
   // ---------- EMAIL ----------
