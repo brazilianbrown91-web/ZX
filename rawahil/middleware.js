@@ -2,7 +2,7 @@
 import { next } from "@vercel/functions";
 import { currentUser } from "./lib/session.js";
 
-export const config = { matcher: ["/((?!login|api/login|assets/|favicon).*)"] };
+export const config = { matcher: ["/((?!login|track|api/login|api/track|api/gps|assets/|favicon).*)"] };
 
 export default async function middleware(request) {
   if (await currentUser(request)) return next({ headers: { "x-robots-tag": "noindex" } });

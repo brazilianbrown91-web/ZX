@@ -1,56 +1,24 @@
-# واجهة GPS القياسية (JSON) — رواحل
+# ربط أجهزة GPS — رواحل
 
-جهاز التتبع (أو مزوّد الـGPS) يرسل `POST` إلى نفس Webhook حق n8n:
+أي جهاز تتبع أو منصة GPS (Teltonika، Wialon، Traccar، أو تطبيق سائق) يرسل المواقع إلى:
 
 ```http
-POST https://<your-n8n>/webhook/rawahil
+POST https://<your-domain>/api/gps
 Content-Type: application/json
-x-api-key: <your key>
+x-device-key: <GPS_DEVICE_KEY من إعدادات Vercel>
 ```
 
-## 1) تحديث موقع — `gps_update`
+يقبل موقعاً واحداً أو مصفوفة حتى 200 موقع في الطلب:
 ```json
-{
-  "action": "gps_update",
-  "ticket_id": "TRK-101",
-  "ts": "2026-12-20T13:05:00Z",
-  "lat": 24.7136,
-  "lng": 46.6753,
-  "speed_kmh": 88,
-  "heading_deg": 72,
-  "fuel_pct": 64,
-  "temp_c": 3.9,
-  "signal": 4,
-  "status": "moving",
-  "odometer_km": 182340
-}
+{ "ticket_id": "TRK-2330", "lat": 24.7136, "lng": 46.6753, "speed_kmh": 88, "fuel_pct": 64, "temp_c": 3.9, "signal": 4, "progress": 0.42, "ts": "2026-12-20T13:05:00Z" }
 ```
-| الحقل | النوع | إلزامي | ملاحظة |
-|---|---|---|---|
-| ticket_id | string | ✓ | بصيغة `TRK-###` |
-| lat / lng | number | ✓ | WGS84 |
-| ts | ISO-8601 | – | وقت الجهاز (UTC). إذا غاب يُستخدم وقت الاستلام |
-| speed_kmh, heading_deg, fuel_pct, odometer_km | number | – | |
-| temp_c | number | – | للشاحنات المبردة |
-| signal | 0–4 | – | قوة الإشارة |
-| status | string | – | `moving` · `stopped` · `loading` · `delayed` · `atDock` |
+| الحقل | إلزامي | ملاحظة |
+|---|---|---|
+| ticket_id | ✓ | رقم التذكرة في رواحل |
+| lat / lng | ✓ | WGS84 |
+| speed_kmh, fuel_pct, temp_c, signal (0–4), progress (0–1), ts | – | |
 
-الرد: `{ "ok": true, "action": "gps_update", "accepted": {...} }` أو `400` ومعه `errors`.
+الرد: `{ "ok": true, "results": [{ "ticket_id": "TRK-2330", "ok": true }] }`
 
-## 2) لقطة الأسطول — `fleet_snapshot`
-الداشبورد يطلب هذا كل 30 ثانية (فقط إذا كان وضع n8n مفعّلاً):
-```json
-{ "action": "fleet_snapshot" }
-```
-الرد المتوقع:
-```json
-{ "ok": true, "positions": [ { "ticket_id": "TRK-101", "lat": 24.71, "lng": 46.67, "speed_kmh": 88, "ts": "..." } ] }
-```
-
-## 3) داخل المتصفح
-`window.RawahilGPS.ingest(payload)` يستقبل نفس الشكل (بدون `action`) ويحدّث الخريطة والبطاقات فوراً. المحاكي التجريبي يستخدم هذه الدالة نفسها.
-
-## التخزين المجاني المقترح
-جدول `positions` في Supabase (أو ورقة في Google Sheets) بالأعمدة:
-`ticket_id, ts, lat, lng, speed_kmh, heading_deg, fuel_pct, temp_c, signal, status`.
-فرع `gps_update` في n8n يضيف صفاً، وفرع `fleet_snapshot` يقرأ آخر صف لكل `ticket_id`.
+اللوحة تقرأ آخر موقع كل 20 ثانية، وتعرض حالة الإشارة (متصل / ضعيف / منقطع بعد 5 دقائق بدون تحديث).
+في Traccar مثلاً: Settings → Notifications → Forward URL، واجعل ticket_id هو اسم الجهاز.

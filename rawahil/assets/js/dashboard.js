@@ -4,7 +4,7 @@ const RW = window.RW, I = RW.ICON, $ = (id) => document.getElementById(id), esc 
 const ar = () => RW.lang() === "ar", tr = (a, e) => (ar() ? a : e);
 
 const me = await RW.Auth.load(); if (!me) location.replace("/login");
-let V = RW.Store.all();
+let V = (await RW.Store.load()) || RW.Store.all();
 const LIFTS = [
   { id: "FL-01", model: "E18", operator: "سامي الفارس", status: "staging", task: ["تجهيز SHP-78640", "Staging SHP-78640"], battery: 62, carrying: ["فارغة", "Empty"], moves: 49, speed: 15.5, charger: "C1" },
   { id: "FL-02", model: "E18", operator: "دانة العمري", status: "moving", task: ["نقل طبلية إلى D3", "Moving pallet to D3"], battery: 81, carrying: ["طبلية · SHP-78671", "Pallet · SHP-78671"], moves: 30, speed: 9.2, charger: "C2" },
@@ -44,7 +44,7 @@ const hav = (a, b) => { const R = 6371, r = Math.PI / 180, dLa = (b.lat - a.lat)
   const x = Math.sin(dLa / 2) ** 2 + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin(dLo / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(x)); };
 const pos = (v) => { if (v.gps) return v.gps; const A = RW.CITIES[v.from], B = RW.CITIES[v.to], p = v.progress || 0; return { lat: A.lat + (B.lat - A.lat) * p, lng: A.lng + (B.lng - A.lng) * p }; };
 const kmLeft = (v) => Math.round(hav(pos(v), RW.CITIES[v.to]));
-const eta = (v) => (["moving", "delayed", "stopped"].includes(v.status) ? Math.round((kmLeft(v) / Math.max(v.speed || 0, 70)) * 60) + (v.customs === "held" ? 90 : 0) : null);
+const eta = (v) => (v.status === "delivered" ? null : v.eta ? Math.max(0, Math.round((v.eta - Date.now()) / 60000)) : ["moving", "delayed", "stopped"].includes(v.status) ? Math.round((kmLeft(v) / Math.max(v.speed || 0, 70)) * 60) : null);
 const fmtMin = (m) => (m == null ? "—" : m >= 60 ? `${Math.floor(m / 60)}${tr(" س ", "h ")}${m % 60}${tr(" د", "m")}` : `${m}${tr(" د", " min")}`);
 const clock = (offMin) => new Date(Date.now() + offMin * 60000).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
 const dockOf = (v) => (v.slot || "").startsWith("dock") ? "D" + v.slot.split("-")[1] : null;
@@ -52,7 +52,7 @@ const gps = (v) => { const age = Date.now() - (v.gpsTs || v.lastPing); if (age >
 const liftSt = { staging: ["c-blue", ["تجهيز", "Staging"]], moving: ["c-green", ["يتحرك", "Moving"]], charging: ["c-amber", ["يشحن", "Charging"]], paused: ["", ["متوقفة", "Paused"]] };
 const lSt = (l) => [liftSt[l.status][0], liftSt[l.status][1][ar() ? 0 : 1]];
 const statusLine = (v) => ({ loading: tr(`يرجع إلى الرصيف ${dockOf(v)}`, `Backing up to ${dockOf(v)}`), atDock: tr(`تفريغ على الرصيف ${dockOf(v)}`, `Unloading at ${dockOf(v)}`),
-  delayed: tr("محجوزة عند منفذ البطحاء", "Held at Al Batha crossing"), stopped: tr("متوقفة — بانتظار التخليص", "Stopped — awaiting clearance"),
+  delayed: v.delay_reason || tr("متأخرة", "Delayed"), delivered: tr(`سُلّمت في ${RW.cityShort(v.to)}`, `Delivered in ${RW.cityShort(v.to)}`), stopped: tr("متوقفة — بانتظار التخليص", "Stopped — awaiting clearance"),
   moving: tr(`متجهة إلى ${RW.cityShort(v.to)} · ${kmLeft(v)} كم`, `To ${RW.cityShort(v.to)} · ${kmLeft(v)} km`) }[v.status] || "");
 
 /* ---------- 3D scene ---------- */
@@ -133,8 +133,8 @@ function renderDet() {
         <dt>${tr("اللوحة", "Plate")}</dt><dd>${esc(o.plate)}</dd><dt>${tr("السرعة", "Speed")}</dt><dd class="num">${o.speed} km/h</dd>
         <dt>${tr("الجمارك", "Customs")}</dt><dd><span class="chip ${RW.customsChip(o.customs)}">${RW.t(o.customs)}</span></dd>
         <dt>${o.type === "reefer" ? tr("حرارة الحاوية", "Reefer temp") : "GPS"}</dt><dd>${o.type === "reefer" ? `<span class="num">${o.temp}°C</span>` : `<span class="chip ${gc}">${gl}</span>`}</dd>
-        <dt>${d ? tr("موعد الخروج", "Due out") : tr("الوصول المتوقع", "ETA")}</dt><dd class="num">${d ? clock(95) : fmtMin(eta(o))}</dd></dl>
-      <div class="acts"><button class="btn btn-soft btn-sm" data-a="alert">${I.bell}${RW.t("action")}</button><button class="btn btn-soft btn-sm" data-a="ask">${I.spark}${RW.t("ask")}</button></div>`;
+        <dt>${tr("الوصول المتوقع", "ETA")}</dt><dd class="num">${o.status === "delivered" ? "✓" : o.eta ? new Date(o.eta).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }) : fmtMin(eta(o))}</dd><dt>${tr("آخر تحديث", "Updated")}</dt><dd>${RW.ago(o.updated || o.lastPing)}</dd></dl>
+      <div class="acts"><button class="btn btn-primary btn-sm" data-a="status" style="grid-column:1/-1">${I.check}${tr("تحديث الحالة", "Update status")}</button><button class="btn btn-soft btn-sm" data-a="alert">${I.bell}${tr("إبلاغ بالبريد", "Email alert")}</button><button class="btn btn-soft btn-sm" data-a="ask">${I.spark}${RW.t("ask")}</button></div>`;
   }
 }
 $("det").onclick = (e) => { const a = e.target.closest("[data-a]")?.dataset.a; if (!a) return; const o = byId(selected);
@@ -142,6 +142,7 @@ $("det").onclick = (e) => { const a = e.target.closest("[data-a]")?.dataset.a; i
   if (a === "focus") go(selected);
   if (a === "open") show(isLift(selected) ? "lifts" : "fleet");
   if (a === "ask") openAI(selected);
+  if (a === "status") statusDialog(o);
   if (a === "alert") sendAlert(o, tr(`تحديث مطلوب للشحنة ${o.ticket}: يرجى تأكيد الحالة والوقت المتوقع.`, `Update needed for ${o.ticket}: please confirm status and ETA.`));
   if (a === "stop") { const was = o.status; approve({ ticket_id: "TRK-0000", lift_id: o.id, alert: { channel: "floor", severity: "medium", message: was === "paused" ? `استئناف ${o.id}` : `إيقاف مؤقت للرافعة ${o.id} بطلب من ${me?.name}` } },
       tr(`${was === "paused" ? "استئناف" : "إيقاف"} الرافعة ${o.id}؟`, `${was === "paused" ? "Resume" : "Stop"} ${o.id}?`)).then((ok) => { if (ok) { o.status = was === "paused" ? "staging" : "paused"; o.speed = 0; renderPanels(); } }); }
@@ -174,7 +175,7 @@ function renderTrack() {
 function renderDocks() {
   const docked = V.filter(dockOf), stopsV = V.find((x) => x.ticket === selected) || V.find((x) => x.ticket === trackT) || V[0];
   const tabs = [["docks", tr("الأرصفة", "Docks"), `${docked.length}/3`], ["lifts", tr("الرافعات", "Forklifts"), `${LIFTS.filter((l) => l.status !== "charging").length}/3`],
-    ["trucks", tr("الشاحنات", "Trucks"), V.filter(inYard).length], ["stops", tr("التوقفات", "Stops"), ""]];
+    ["trucks", tr("الشاحنات", "Trucks"), V.filter(inYard).length], ["log", tr("السجل", "Log"), ""], ["stops", tr("التوقفات", "Stops"), ""]];
   $("tabs").innerHTML = tabs.map(([k, n, c]) => `<button data-t="${k}" class="${dockTab === k ? "on" : ""}">${n}<span>${c}</span></button>`).join("");
   const row = (k1, k2, dot, t, chip, m, id) => `<div class="row" data-id="${id || ""}"><div class="k"><b>${k1}</b><small>${k2}</small></div><div class="t"><i style="background:${dot}"></i>${t}</div>${chip}<span class="m">${m}</span>${I.chev}</div>`;
   let h = "";
@@ -183,6 +184,10 @@ function renderDocks() {
       : row(tr(`رصيف ${n}`, `Dock ${n}`), "RUH-01", "var(--green)", `<span class="muted">${tr("متاح", "Available")}</span>`, `<span class="chip c-green">${tr("فارغ", "Free")}</span>`, "—"); }).join("");
   if (dockTab === "lifts") h = LIFTS.map((l) => row(l.id, l.model, l.battery < 25 ? "var(--red)" : "var(--green)", esc(l.operator), `<span class="chip ${lSt(l)[0]}">${lSt(l)[1]}</span>`, `${l.battery}%`, l.id)).join("");
   if (dockTab === "trucks") h = V.filter(inYard).map((v) => row(v.ticket.slice(4), dockOf(v) || tr("البوابة", "Gate"), v.type === "general" ? "var(--purple)" : "var(--blue)", esc(v.driver), `<span class="chip ${RW.statusChip(v.status)}">${RW.t(v.status)}</span>`, `${v.speed} km/h`, v.ticket)).join("");
+  if (dockTab === "log") { const ev = (stopsV.events || []), kn = { created: tr("تسجيل", "Created"), status: tr("تحديث", "Update"), delay: tr("تأخير", "Delay"), test: tr("اختبار", "Test") };
+    h = ev.length ? ev.map((e) => row(kn[e.kind] || e.kind, RW.ago(e.at), e.kind === "delay" ? "var(--red)" : "var(--blue)", esc(e.reason || e.note || RW.t(e.status) || ""),
+      e.notified === false ? `<span class="chip c-amber">${tr("بريد بالانتظار", "Email queued")}</span>` : e.notified_at ? `<span class="chip c-green">${tr("أُرسل بريد", "Emailed")}</span>` : "", esc((e.by_user || "").split(" ")[0]), stopsV.ticket)).join("")
+      : `<p class="muted" style="font-size:12.5px;padding:12px 6px">${tr("لا يوجد سجل بعد.", "No history yet.")}</p>`; }
   if (dockTab === "stops") { const s = (stopsV.stops || []).slice().sort((a, b) => b.at - a.at);
     h = s.length ? s.map((x) => row(`${x.min} ${tr("د", "min")}`, RW.ago(x.at), x.min > 60 ? "var(--red)" : "var(--blue)", esc(ar() ? x.ar : x.en), x.min > 60 ? `<span class="chip c-red">${tr("طويل", "Long")}</span>` : "", stopsV.ticket.slice(4), stopsV.ticket)).join("")
       : `<p class="muted" style="font-size:12.5px;padding:12px 6px">${tr(`لا توجد توقفات مسجّلة لـ ${stopsV.ticket} بعد.`, `No stops logged for ${stopsV.ticket} yet.`)}</p>`; }
@@ -201,8 +206,51 @@ async function approve(payload, title) {
   const log = RW.LS.get("rw_alerts", []); log.unshift({ ...payload, at: Date.now(), ok: r.ok }); RW.LS.set("rw_alerts", log.slice(0, 50));
   return true;
 }
-const sendAlert = (v, message, channel = "driver") => approve({ ticket_id: v.ticket, alert: { channel, severity: v.customs === "held" || v.status === "delayed" ? "high" : "medium", message }, context: snapshot(v) },
+const sendAlertN8n = (v, message, channel = "driver") => approve({ ticket_id: v.ticket, alert: { channel, severity: v.customs === "held" || v.status === "delayed" ? "high" : "medium", message }, context: snapshot(v) },
   channel === "customs_broker" ? tr("إرسال إشعار للمخلّص الجمركي", "Notify the customs broker") : tr(`إرسال تنبيه إلى ${v.driver}`, `Alert ${v.driver}`));
+async function sendAlert(v, message, channel = "ops") {
+  const payload = { ticket: v.ticket, status: v.status, reason: channel === "customs_broker" ? tr("متابعة جمركية", "Customs follow-up") : tr("تنبيه تشغيلي", "Operations alert"), note: message, notify: true };
+  const ok = await RW.modal({ title: tr(`إرسال تنبيه بالبريد عن ${v.ticket}`, `Email an alert about ${v.ticket}`), body: tr("يُسجّل التنبيه في سجل الشحنة ويُرسل فوراً إلى بريد التنبيهات عبر n8n.", "The alert is logged on the shipment and emailed right away through n8n."), json: payload, danger: true });
+  if (!ok) return RW.toast(tr("أُلغي — لم يُرسل شيء", "Cancelled — nothing was sent"));
+  const r = await RW.api("/api/data", { action: "update_status", ...payload });
+  if (!r.ok) return RW.toast(tr("تعذّر الحفظ، حاول مرة أخرى", "Couldn't save, try again"), "err");
+  RW.toast(r.data.emailed ? tr("سُجّل التنبيه وبدأ إرسال البريد", "Logged — email on its way") : tr("سُجّل التنبيه، وسيُرسل البريد في الدورة القادمة", "Logged — email will go out on the next run"), "ok"); refresh();
+}
+const REASONS = () => [tr("حجز جمركي", "Customs hold"), tr("مستندات ناقصة", "Missing documents"), tr("عطل في الشاحنة", "Truck breakdown"), tr("ازدحام أو حادث على الطريق", "Traffic or accident"),
+  tr("انتظار رصيف فارغ", "Waiting for a free dock"), tr("تأخر التحميل من المورّد", "Supplier loading late"), tr("ظروف جوية", "Weather"), tr("سبب آخر", "Other")];
+function statusDialog(v) {
+  const opts = [["gate", tr("وصلت البوابة", "Arrived at gate")], ["dock-1", tr("على الرصيف D1", "At dock D1")], ["dock-2", tr("على الرصيف D2", "At dock D2")], ["dock-3", tr("على الرصيف D3", "At dock D3")],
+    ["loading", tr("بدأ التحميل / التفريغ", "Loading / unloading started")], ["moving", tr("غادرت — في الطريق", "Departed — on the road")], ["delayed", tr("تأخير (مع السبب)", "Delayed (with reason)")], ["delivered", tr("تم التسليم", "Delivered")]];
+  const bg = document.createElement("div"); bg.className = "modal-bg";
+  bg.innerHTML = `<div class="modal"><h3>${tr("تحديث حالة", "Update status")} <span class="num">${v.ticket}</span></h3><p class="muted" style="font-size:13px">${esc(v.driver)} · ${esc(v.plate)}</p>
+    <div class="field" style="margin-top:14px"><label>${tr("الحالة الجديدة", "New status")}</label><select class="input" id="sdSt">${opts.map(([k, n]) => `<option value="${k}">${n}</option>`).join("")}</select></div>
+    <div id="sdDelay" class="hidden"><div class="field" style="margin-top:12px"><label>${tr("سبب التأخير", "Reason")}</label><select class="input" id="sdRs">${REASONS().map((r) => `<option>${r}</option>`).join("")}</select></div>
+      <div class="field" style="margin-top:12px"><label>${tr("التأخير المتوقع (دقائق)", "Expected delay (minutes)")}</label><input class="input num" id="sdMin" type="number" min="0" value="60"></div></div>
+    <div class="field" style="margin-top:12px"><label>${tr("ملاحظة (تظهر في السجل والبريد)", "Note (shown in log and email)")}</label><textarea class="input" id="sdNote" rows="2"></textarea></div>
+    <label style="display:flex;gap:8px;align-items:center;font-size:12.5px;margin-top:12px"><input type="checkbox" id="sdMail"> ${tr("إرسال بريد لفريق العمليات", "Email the operations team")}</label>
+    <div class="acts"><button class="btn btn-ghost" data-x>${RW.t("cancel")}</button><button class="btn btn-primary" data-ok>${tr("حفظ التحديث", "Save update")}</button></div></div>`;
+  document.body.appendChild(bg);
+  const st = bg.querySelector("#sdSt"), dl = bg.querySelector("#sdDelay"), mail = bg.querySelector("#sdMail");
+  st.value = v.status === "delayed" ? "delayed" : v.slot && v.slot !== "map" && v.slot !== "road" ? v.slot : v.status === "loading" ? "loading" : "moving";
+  const sync = () => { dl.classList.toggle("hidden", st.value !== "delayed"); if (st.value === "delayed") { mail.checked = true; mail.disabled = true; } else mail.disabled = false; }; st.onchange = sync; sync();
+  bg.addEventListener("click", async (e) => {
+    if (e.target === bg || e.target.closest("[data-x]")) return bg.remove();
+    if (!e.target.closest("[data-ok]")) return;
+    const k = st.value, p = { ticket: v.ticket, note: bg.querySelector("#sdNote").value.trim() || null, notify: mail.checked };
+    if (k === "gate") Object.assign(p, { status: "stopped", slot: "gate" });
+    else if (k.startsWith("dock")) Object.assign(p, { status: "atDock", slot: k });
+    else if (k === "loading") Object.assign(p, { status: "loading", slot: v.slot && v.slot.startsWith("dock") ? v.slot : "dock-1" });
+    else if (k === "moving") Object.assign(p, { status: "moving", slot: "road" });
+    else if (k === "delivered") Object.assign(p, { status: "delivered", slot: "map" });
+    else { const m = +bg.querySelector("#sdMin").value || 0; Object.assign(p, { status: "delayed", reason: bg.querySelector("#sdRs").value, minutes: m, eta: new Date(Math.max(Date.now(), v.eta || Date.now()) + m * 60000).toISOString() }); }
+    e.target.closest("[data-ok]").disabled = true;
+    const r = await RW.api("/api/data", { action: "update_status", ...p });
+    bg.remove();
+    if (!r.ok) return RW.toast(tr("تعذّر حفظ التحديث", "Couldn't save the update"), "err");
+    RW.toast(p.status === "delayed" || p.notify ? (r.data.emailed ? tr("حُفظ — والبريد في طريقه لفريق العمليات", "Saved — email on its way") : tr("حُفظ — سيُرسل البريد خلال دقائق", "Saved — email within minutes")) : tr("تم تحديث الحالة", "Status updated"), "ok");
+    refresh();
+  });
+}
 const snapshot = (v) => ({ ticket: v.ticket, plate: v.plate, vin: v.vin, driver: v.driver, carrier: v.carrier, type: v.type, status: v.status, customs: v.customs, shipment: v.shipment,
   route: { from: v.from, to: v.to }, progress: +(v.progress || 0).toFixed(2), speed_kmh: v.speed, fuel_pct: v.fuel, temp_c: v.temp ?? null, signal: v.signal, dock: dockOf(v),
   pallets: v.pallets, position: pos(v), distance_left_km: kmLeft(v), eta_minutes: eta(v), last_ping: new Date(v.gpsTs || v.lastPing).toISOString(),
@@ -223,7 +271,7 @@ function renderFleet() {
       <svg class="spark" viewBox="0 0 260 36" preserveAspectRatio="none"><polyline points="0,36 ${pts} 260,36" fill="rgba(47,91,234,.08)"/><polyline points="${pts}" fill="none" stroke="#2F5BEA" stroke-width="1.6" vector-effect="non-scaling-stroke"/></svg>
       <div style="display:flex;justify-content:space-between;align-items:center;margin-top:8px;font-size:12px"><span class="chip ${gc}">${gl}</span><span class="dim">${RW.ago(v.gpsTs || v.lastPing)}</span></div>
       <div style="display:flex;align-items:center;gap:8px;margin-top:10px;font-size:12.5px"><span class="avatar" style="width:26px;height:26px">${RW.face(v.driver, { size: 26 })}</span>${esc(v.driver)}<span class="muted" style="margin-inline-start:auto">${esc(RW.cityShort(v.from))} ← ${esc(RW.cityShort(v.to))}</span></div>
-      <div class="acts"><button class="btn btn-soft btn-sm" data-go="${v.ticket}">${I.pin}${RW.t("track")}</button><button class="btn btn-soft btn-sm" data-al="${v.ticket}">${I.bell}${RW.t("action")}</button></div></div>`; }).join("");
+      <div class="acts"><button class="btn btn-soft btn-sm" data-go="${v.ticket}">${I.pin}${RW.t("track")}</button><button class="btn btn-soft btn-sm" data-al="${v.ticket}">${I.check}${tr("تحديث الحالة", "Update")}</button></div></div>`; }).join("");
   if (!map && window.L) {
     map = L.map("fleetMap", { zoomControl: true, attributionControl: true }).fitBounds([[18.5, 35], [31.8, 52.5]]);
     L.tileLayer("https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png", { subdomains: "abcd", maxZoom: 19, attribution: "&copy; OpenStreetMap &copy; CARTO" }).addTo(map);
@@ -235,7 +283,7 @@ function renderFleet() {
 }
 $("fSeg").onclick = (e) => { const b = e.target.closest("[data-f]"); if (b) { fleetFilter = b.dataset.f; renderFleet(); } };
 $("fleetCards").onclick = (e) => { const g = e.target.closest("[data-go]"), a = e.target.closest("[data-al]"); if (g) go(g.dataset.go);
-  if (a) { const v = byId(a.dataset.al); sendAlert(v, tr(`تنبيه للسائق ${v.driver} بخصوص ${v.ticket}`, `Alert for ${v.driver} about ${v.ticket}`)); } };
+  if (a) statusDialog(byId(a.dataset.al)); };
 
 /* ---------- forklifts page ---------- */
 function renderLifts() {
@@ -331,19 +379,16 @@ window.RawahilGPS = { ingest(p) {
   [["fuel_pct", "fuel"], ["temp_c", "temp"], ["signal", "signal"], ["status", "status"]].forEach(([a, b]) => p[a] != null && (v[b] = p[a]));
   const A = RW.CITIES[v.from], B = RW.CITIES[v.to]; v.progress = Math.min(1, Math.max(0, 1 - hav(v.gps, B) / hav(A, B))); return { ok: true };
 } };
+async function refresh() {
+  const fresh = await RW.Store.load(); if (!fresh) return;
+  V.splice(0, V.length, ...fresh); sceneData(); renderPanels(); fillTk();
+  const cur = document.querySelector(".view:not(.hidden)")?.dataset.view; if (cur && cur !== "ov") show(cur);
+}
+setInterval(refresh, 20000);
 setInterval(() => {
-  V.forEach((v) => {
-    if (v.status === "moving") { const A = RW.CITIES[v.from], B = RW.CITIES[v.to], sp = Math.max(62, Math.min(112, v.speed + Math.round((Math.random() - .5) * 8))), p = Math.min(.99, (v.progress || 0) + (sp * 3 / 3600) / hav(A, B) * 25);
-      window.RawahilGPS.ingest({ ticket_id: v.ticket, lat: A.lat + (B.lat - A.lat) * p, lng: A.lng + (B.lng - A.lng) * p, speed_kmh: sp, temp_c: v.type === "reefer" ? +(3 + Math.random() * 1.5).toFixed(1) : undefined }); }
-    else v.lastPing = Date.now() - Math.random() * 9000;
-    if ((v.status === "atDock" || v.status === "loading") && Math.random() < .12 && v.pallets[0] < v.pallets[1]) v.pallets[0]++;
-    const cs = (v.stops || []).find((s) => s.kind === "customs"); if (cs && v.customs === "held" && Math.random() < .3) cs.min++;
-  });
   LIFTS.forEach((l) => { if (l.status === "charging") l.battery = Math.min(100, l.battery + 1); else if (l.status !== "paused" && Math.random() < .25) { l.battery = Math.max(5, l.battery - 1); if (Math.random() < .3) l.moves++; } });
-  RW.Store.save(V); renderTop(); renderDet(); renderAlert(); renderDocks();
-  if (!document.querySelector('[data-view="fleet"]').classList.contains("hidden")) renderFleet();
-}, 3000);
-setInterval(async () => { const r = await RW.n8n("fleet_snapshot", {}); if (r.ok && Array.isArray(r.data?.positions)) r.data.positions.forEach((p) => window.RawahilGPS.ingest(p)); }, 30000);
+  renderTop(); renderDet(); renderDocks();
+}, 4000);
 
 /* ---------- boot ---------- */
 function rerender() {

@@ -3,62 +3,87 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow,noarchive">
-<title>رواحل · مركز الربط</title>
+<title>رواحل · الإعدادات والربط</title>
 <link rel="icon" href="/assets/favicon.svg">
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/assets/css/app.css">
 <style>
-  main{max-width:980px;margin:0 auto;padding:26px 20px 60px;display:grid;gap:16px}
+  main{max-width:1000px;margin:0 auto;padding:26px 20px 60px;display:grid;gap:16px}
   .sec{padding:20px}.sec h3{font-size:14px;margin-bottom:12px;display:flex;align-items:center;gap:8px}.sec h3 svg{width:16px;height:16px;color:var(--blue)}
-  .stat{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
-  .stat div{padding:12px 14px;border-radius:12px;background:var(--bg2)}.stat span{display:block;font-size:11.5px;color:var(--muted)}.stat b{font:600 14px var(--mono);word-break:break-all}
-  .log{max-height:280px;overflow:auto;font-size:12.5px}
-  .log .r{display:grid;grid-template-columns:110px 1fr auto;gap:10px;padding:9px 4px;border-bottom:1px solid var(--line);align-items:center}
-  .log .r:last-child{border:0}
-  pre{margin-top:10px;padding:12px;border-radius:12px;background:var(--bg2);font:11.5px ui-monospace,Menlo,monospace;direction:ltr;text-align:left;white-space:pre-wrap;max-height:240px;overflow:auto}
-  @media (max-width:640px){.stat{grid-template-columns:1fr}}
+  .stat{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+  .stat div{padding:12px 14px;border-radius:12px;background:var(--bg2)}.stat span{display:block;font-size:11.5px;color:var(--muted)}.stat b{font:600 15px var(--mono);word-break:break-all}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  .log{max-height:320px;overflow:auto;font-size:12.5px}
+  .log .r{display:grid;grid-template-columns:130px 90px 1fr auto;gap:10px;padding:9px 4px;border-bottom:1px solid var(--line);align-items:center}
+  pre{margin-top:10px;padding:12px;border-radius:12px;background:var(--bg2);font:11.5px ui-monospace,Menlo,monospace;direction:ltr;text-align:left;white-space:pre-wrap;max-height:220px;overflow:auto}
+  .row{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+  @media (max-width:700px){.stat,.grid2{grid-template-columns:1fr 1fr}.log .r{grid-template-columns:1fr auto}}
 </style>
 </head>
 <body>
 <main>
-  <div style="display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap">
-    <div><h1 style="font-size:22px" data-ar="مركز الربط مع n8n" data-en="n8n connection centre"></h1>
-      <p class="muted" data-ar="للمسؤول فقط. الرابط والمفتاح محفوظان في إعدادات الخادم ولا يظهران هنا ولا يمكن تعديلهما من المتصفح." data-en="Admins only. The webhook and key live in server settings — never shown here and not editable from the browser."></p></div>
-    <span class="chip" id="state"></span>
-  </div>
-  <section class="card sec"><h3><span id="i1"></span><span data-ar="حالة الاتصال" data-en="Connection"></span></h3>
-    <div class="stat"><div><span data-ar="الخادم" data-en="Host"></span><b id="host">—</b></div><div><span data-ar="المسار" data-en="Path"></span><b id="path">—</b></div><div><span data-ar="آخر فحص" data-en="Last check"></span><b id="last">—</b></div></div>
-    <div style="display:flex;gap:8px;margin-top:14px;flex-wrap:wrap"><button class="btn btn-primary btn-sm" id="ping"></button><button class="btn btn-ghost btn-sm" id="ai"></button><button class="btn btn-ghost btn-sm" id="flush"></button></div>
-    <pre id="out" class="hidden"></pre></section>
-  <section class="card sec"><h3><span id="i2"></span><span data-ar="طلبات بانتظار الإرسال" data-en="Queued requests"></span></h3><div class="log" id="queue"></div></section>
-  <section class="card sec"><h3><span id="i3"></span><span data-ar="آخر التنبيهات المعتمدة" data-en="Recent approved alerts"></span></h3><div class="log" id="alerts"></div></section>
-  <section class="card sec"><h3><span id="i4"></span><span data-ar="تغيير الرابط أو المفتاح" data-en="Changing the webhook or key"></span></h3>
-    <p class="muted" style="font-size:13px" data-ar="من لوحة Vercel ← المشروع ← Settings ← Environment Variables: عدّل N8N_WEBHOOK_URL أو N8N_API_KEY ثم أعد النشر. المفتاح نفسه يجب أن يطابق عقدة Auth & validate في n8n." data-en="Vercel → project → Settings → Environment Variables: edit N8N_WEBHOOK_URL or N8N_API_KEY, then redeploy. The key must match the Auth & validate node in n8n."></p></section>
+  <div><h1 style="font-size:22px" data-ar="الإعدادات والربط" data-en="Settings & integrations"></h1>
+    <p class="muted" data-ar="للمسؤول فقط. مفاتيح n8n وقاعدة البيانات محفوظة على الخادم ولا تظهر هنا." data-en="Admins only. n8n and database keys stay on the server and are never shown here."></p></div>
+
+  <section class="card sec"><h3><span id="i0"></span><span data-ar="نظرة سريعة" data-en="At a glance"></span></h3>
+    <div class="stat"><div><span data-ar="الشاحنات" data-en="Trucks"></span><b id="cV">—</b></div><div><span data-ar="منها نموذجية" data-en="Sample"></span><b id="cS">—</b></div><div><span data-ar="أحداث مسجّلة" data-en="Events"></span><b id="cE">—</b></div><div><span data-ar="بريد بالانتظار" data-en="Emails queued"></span><b id="cP">—</b></div></div></section>
+
+  <section class="card sec"><h3><span id="i1"></span><span data-ar="تنبيهات البريد" data-en="Email alerts"></span></h3>
+    <p class="muted" style="font-size:13px;margin-bottom:14px" data-ar="أي تأخير يسجّله الفريق، أو يكتشفه n8n تلقائياً كل 15 دقيقة (تجاوز موعد الوصول أو حجز جمركي طويل)، يصل إلى هذه العناوين مع السبب ورابط التتبع." data-en="Any delay logged by the team — or detected by n8n every 15 minutes (missed ETA or long customs hold) — is emailed here with the reason and a tracking link."></p>
+    <div class="grid2">
+      <div class="field" style="grid-column:1/-1"><label data-ar="عناوين الاستقبال (افصل بفاصلة)" data-en="Recipients (comma-separated)"></label><input class="input" id="em" dir="ltr" placeholder="ops@company.sa, manager@company.sa"></div>
+      <div class="field"><label data-ar="اسم الشركة / المركز" data-en="Company / hub name"></label><input class="input" id="co"></div>
+      <div class="field"><label data-ar="مهلة الحجز الجمركي قبل التنبيه (دقيقة)" data-en="Customs hold before alert (min)"></label><input class="input num" id="th" type="number" min="15"></div>
+      <div class="field" style="grid-column:1/-1"><label data-ar="رابط الموقع (يُستخدم في روابط البريد)" data-en="Site URL (used in email links)"></label><input class="input" id="url" dir="ltr"></div>
+    </div>
+    <div class="row"><button class="btn btn-primary btn-sm" id="save"></button><button class="btn btn-ghost btn-sm" id="test"></button></div></section>
+
+  <section class="card sec"><h3><span id="i2"></span><span data-ar="الربط مع n8n" data-en="n8n connection"></span></h3>
+    <div class="stat" style="grid-template-columns:repeat(3,1fr)"><div><span data-ar="الخادم" data-en="Host"></span><b id="host">—</b></div><div><span data-ar="الحالة" data-en="Status"></span><b id="st">—</b></div><div><span data-ar="آخر فحص" data-en="Last check"></span><b id="last">—</b></div></div>
+    <div class="row"><button class="btn btn-ghost btn-sm" id="ping"></button><button class="btn btn-ghost btn-sm" id="ai"></button></div><pre id="out" class="hidden"></pre></section>
+
+  <section class="card sec"><h3><span id="i3"></span><span data-ar="آخر الأحداث" data-en="Recent events"></span></h3><div class="log" id="log"></div></section>
+
+  <section class="card sec"><h3><span id="i4"></span><span data-ar="البدء مع شركة جديدة" data-en="Onboarding a new company"></span></h3>
+    <ol class="muted" style="font-size:13px;line-height:2;padding-inline-start:18px">
+      <li data-ar="احذف البيانات النموذجية من الزر أدناه." data-en="Delete the sample data with the button below."></li>
+      <li data-ar="أضف عناوين البريد واسم الشركة في الأعلى." data-en="Add recipients and the company name above."></li>
+      <li data-ar="سجّل الشاحنات من صفحة «تسجيل شاحنة» — كل شاحنة تأخذ رقم تذكرة ورقم شحنة للعميل." data-en="Register trucks — each gets a ticket and a customer shipment number."></li>
+      <li data-ar="أرسل للعميل رابط التتبع: /track?t=رقم الشحنة" data-en="Send customers the tracking link: /track?t=SHIPMENT"></li>
+      <li data-ar="لاحقاً: اربط أجهزة GPS على /api/gps (راجع docs/gps-api.md)." data-en="Later: connect GPS trackers to /api/gps (see docs/gps-api.md)."></li></ol>
+    <div class="row"><button class="btn btn-danger btn-sm" id="del"></button></div></section>
 </main>
 <script src="/assets/js/core.js"></script>
 <script type="module">
   const me = await RW.Auth.load(); if (!me || me.role !== "admin") location.replace("/dashboard");
-  RW.mountTopbar(""); const $ = (id) => document.getElementById(id), ar = () => RW.lang() === "ar", I = RW.ICON;
-  $("i1").innerHTML = I.plug; $("i2").innerHTML = I.clock; $("i3").innerHTML = I.bell; $("i4").innerHTML = I.shield;
+  RW.mountTopbar(""); const $ = (id) => document.getElementById(id), ar = () => RW.lang() === "ar", tr = (a, e) => (ar() ? a : e), I = RW.ICON;
+  ["i0", "i1", "i2", "i3", "i4"].forEach((k, i) => ($(k).innerHTML = [I.chart, I.bell, I.plug, I.clock, I.check][i]));
   const show = (o) => { $("out").classList.remove("hidden"); $("out").textContent = JSON.stringify(o, null, 2); };
-  async function status() {
-    const r = await RW.api("/api/n8n"); const c = r.ok && r.data.configured;
-    $("state").className = "chip " + (c ? "c-green" : "c-red"); $("state").innerHTML = `<span class="dot"></span>${c ? (ar() ? "مُعدّ" : "Configured") : (ar() ? "غير مُعدّ" : "Not configured")}`;
-    $("host").textContent = r.data?.host || "—"; $("path").textContent = r.data?.path || "—";
+  async function load() {
+    const r = await RW.api("/api/data", { action: "settings_get" }); if (!r.ok) return RW.toast(tr("تعذّر قراءة الإعدادات", "Couldn't load settings"), "err");
+    const s = r.data.settings || {}, c = r.data.counts || {};
+    $("em").value = s.alert_emails || ""; $("co").value = s.company_name || ""; $("th").value = s.delay_threshold_min || 60; $("url").value = s.public_url || location.origin;
+    $("cV").textContent = c.vehicles; $("cS").textContent = c.samples; $("cE").textContent = c.events; $("cP").textContent = c.pending;
+    const kn = { created: tr("تسجيل", "Created"), status: tr("تحديث", "Update"), delay: tr("تأخير", "Delay"), test: tr("اختبار", "Test") };
+    $("log").innerHTML = (r.data.recent || []).map((e) => `<div class="r"><span class="num muted">${new Date(e.at).toLocaleString("en-GB")}</span><span class="num">${RW.esc(e.ticket || "")}</span>
+      <span>${kn[e.kind] || e.kind}${e.reason ? " · " + RW.esc(e.reason) : ""} <span class="dim">— ${RW.esc(e.by_user || "")}</span></span>
+      <span class="chip ${e.notified_at ? "c-green" : e.notified ? "" : "c-amber"}">${e.notified_at ? tr("أُرسل", "Emailed") : e.notified ? "—" : tr("بالانتظار", "Queued")}</span></div>`).join("") || `<p class="muted">—</p>`;
+    const n = await RW.api("/api/n8n"); $("host").textContent = n.data?.host || "—"; $("st").textContent = n.data?.configured ? tr("مُعدّ", "Configured") : tr("غير مُعدّ", "Not set");
   }
-  async function ping() { $("ping").disabled = true; const t = performance.now(); const r = await RW.n8n("fleet_snapshot", {});
-    $("last").textContent = `${r.ok ? "✓" : "✕"} ${Math.round(performance.now() - t)} ms · ${new Date().toLocaleTimeString("en-GB")}`; show(r.ok ? r.data : { error: r.reason, ...r.data }); $("ping").disabled = false; }
-  function logs() {
-    const q = RW.Outbox.list(), a = RW.LS.get("rw_alerts", []);
-    $("queue").innerHTML = q.length ? q.map((x) => `<div class="r"><span class="num muted">${new Date(x.at || Date.now()).toLocaleString("en-GB")}</span><span>${x.action} · ${RW.esc(x.payload?.ticket_id || "")}</span><span class="chip c-amber">${ar() ? "بالانتظار" : "Queued"}</span></div>`).join("")
-      : `<p class="muted" style="font-size:12.5px">${ar() ? "لا يوجد شيء بالانتظار." : "Nothing queued."}</p>`;
-    $("alerts").innerHTML = a.length ? a.slice(0, 20).map((x) => `<div class="r"><span class="num muted">${new Date(x.at).toLocaleString("en-GB")}</span><span>${RW.esc(x.alert?.message || "")}</span><span class="chip ${x.ok ? "c-green" : "c-amber"}">${x.ok ? "n8n ✓" : (ar() ? "مؤجل" : "Queued")}</span></div>`).join("")
-      : `<p class="muted" style="font-size:12.5px">${ar() ? "لا توجد تنبيهات بعد." : "No alerts yet."}</p>`;
-  }
-  $("ping").onclick = ping;
-  $("ai").onclick = async () => { const v = RW.Store.all()[0]; $("ai").disabled = true; const r = await RW.n8n("ai_query", { ticket_id: v.ticket, query: ar() ? "ما حالة الشحنة باختصار؟" : "Status in one line?", context: { status: v.status, customs: v.customs }, lang: RW.lang() }, { timeout: 30000 }); show(r.ok ? r.data : { error: r.reason, ...r.data }); $("ai").disabled = false; };
-  $("flush").onclick = async () => { const n = await RW.Outbox.flush(); RW.toast(ar() ? `أُرسل ${n}` : `Sent ${n}`, n ? "ok" : ""); logs(); };
-  const render = () => { RW.applyLang(); $("ping").innerHTML = I.plug + (ar() ? "فحص الاتصال" : "Test connection"); $("ai").innerHTML = I.spark + (ar() ? "تجربة المساعد" : "Test assistant"); $("flush").innerHTML = I.send + (ar() ? "إرسال المؤجل" : "Send queued"); logs(); status(); };
+  $("save").onclick = async () => {
+    const emails = $("em").value.split(",").map((x) => x.trim()).filter(Boolean);
+    if (emails.some((x) => !/^\S+@\S+\.\S+$/.test(x))) return RW.toast(tr("أحد العناوين غير صحيح", "One of the emails is invalid"), "warn");
+    const r = await RW.api("/api/data", { action: "settings_set", alert_emails: emails.join(", "), company_name: $("co").value.trim(), delay_threshold_min: String(Math.max(15, +$("th").value || 60)), public_url: $("url").value.trim().replace(/\/$/, "") });
+    RW.toast(r.ok ? tr("حُفظت الإعدادات", "Settings saved") : tr("تعذّر الحفظ", "Couldn't save"), r.ok ? "ok" : "err"); load();
+  };
+  $("test").onclick = async () => { if (!$("em").value.trim()) return RW.toast(tr("أضف عنوان بريد واحفظ أولاً", "Add an email and save first"), "warn");
+    const r = await RW.api("/api/data", { action: "test_alert" }); RW.toast(r.ok ? (r.data.emailed ? tr("أُرسل بريد الاختبار — تفقد صندوقك خلال دقيقة", "Test sent — check your inbox in a minute") : tr("سُجّل الاختبار وسيُرسل في الدورة القادمة", "Queued for the next run")) : tr("تعذّر الإرسال", "Couldn't send"), r.ok ? "ok" : "err"); setTimeout(load, 4000); };
+  $("ping").onclick = async () => { const t = performance.now(), r = await RW.n8n("fleet_snapshot", {}); $("last").textContent = `${r.ok ? "✓" : "✕"} ${Math.round(performance.now() - t)} ms`; show(r.ok ? r.data : { error: r.reason, ...r.data }); };
+  $("ai").onclick = async () => { const v = RW.Store.all()[0]; $("ai").disabled = true; const r = await RW.n8n("ai_query", { ticket_id: v.ticket, query: tr("ما حالة الشحنة باختصار؟", "Status in one line?"), context: { status: v.status, customs: v.customs }, lang: RW.lang() }, { timeout: 30000 }); show(r.ok ? r.data : { error: r.reason, ...r.data }); $("ai").disabled = false; };
+  $("del").onclick = async () => { if (!(await RW.modal({ title: tr("حذف كل البيانات النموذجية؟", "Delete all sample data?"), body: tr("تُحذف الشاحنات النموذجية وسجلّاتها نهائياً. الشاحنات التي سجّلتموها لا تتأثر.", "Sample trucks and their history are removed for good. Trucks you registered stay."), okText: tr("حذف", "Delete"), danger: true }))) return;
+    const r = await RW.api("/api/data", { action: "delete_samples" }); RW.toast(r.ok ? tr(`حُذفت ${r.data.deleted} شاحنة نموذجية`, `Deleted ${r.data.deleted} sample trucks`) : tr("تعذّر الحذف", "Couldn't delete"), r.ok ? "ok" : "err"); RW.Store.reset(); load(); };
+  const render = () => { RW.applyLang(); $("save").innerHTML = I.check + tr("حفظ", "Save"); $("test").innerHTML = I.send + tr("إرسال بريد تجريبي", "Send test email"); $("ping").innerHTML = I.plug + tr("فحص n8n", "Test n8n");
+    $("ai").innerHTML = I.spark + tr("تجربة المساعد", "Test assistant"); $("del").innerHTML = I.x + tr("حذف البيانات النموذجية", "Delete sample data"); load(); };
   document.addEventListener("rw:lang", render); render();
 </script>
 </body>

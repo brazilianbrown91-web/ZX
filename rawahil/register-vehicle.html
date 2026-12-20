@@ -38,7 +38,7 @@
 <body>
 <main>
   <div class="head"><div><h1 data-ar="تسجيل شاحنة جديدة" data-en="Register a new truck"></h1>
-    <p class="muted" data-ar="يصدر رمز التذكرة تلقائياً، وتُرسل البيانات إلى n8n عبر الخادم." data-en="A ticket code is issued automatically and the record is sent to n8n through the server."></p></div>
+    <p class="muted" data-ar="تُحفظ الشاحنة في قاعدة البيانات ويصدر رقم التذكرة تلقائياً، وتظهر فوراً في لوحة التحكم ولدى كل الموظفين." data-en="The truck is saved to the database, gets a ticket number, and shows up for everyone right away."></p></div>
     <span class="chip hidden c-amber" id="outChip"></span></div>
 
   <form class="card sec" id="f" novalidate>
@@ -71,7 +71,7 @@
     <div class="card ticket">
       <div style="display:flex;justify-content:space-between;align-items:center"><span class="lbl" data-ar="تذكرة شحنة · RUH-01" data-en="Shipment ticket · RUH-01"></span><span class="lbl num" id="tDate"></span></div>
       <div style="display:flex;align-items:center;gap:10px;margin-top:12px"><div class="tcode" id="tCode">TRK-0000</div><button class="btn btn-icon" id="tCopy" type="button" title="Copy"></button></div>
-      <div class="lbl" id="tState" data-ar="معاينة — يُحجز الرمز عند التسجيل" data-en="Preview — reserved on submit"></div>
+      <div class="lbl" id="tState" data-ar="يصدر الرقم من الخادم عند التسجيل" data-en="Number is issued by the server on submit"></div>
       <div class="dash"></div>
       <div class="kv2"><div><span data-ar="المسار" data-en="Route"></span><b id="pvRoute">—</b></div><div><span data-ar="النوع" data-en="Type"></span><b id="pvType">—</b></div>
         <div><span data-ar="اللوحة" data-en="Plate"></span><b id="pvPlate">—</b></div><div><span data-ar="السائق" data-en="Driver"></span><b id="pvDriver">—</b></div></div>
@@ -85,7 +85,7 @@
 </main>
 <script src="/assets/js/core.js"></script>
 <script type="module">
-  const me = await RW.Auth.load(); if (!me) location.replace("/login");
+  const me = await RW.Auth.load(); if (!me) location.replace("/login"); await RW.Store.load();
   RW.mountTopbar("reg");
   const $ = (id) => document.getElementById(id), ar = () => RW.lang() === "ar", I = RW.ICON;
   $("tCopy").innerHTML = I.copy; $("sIcon").outerHTML = I.search;
@@ -93,9 +93,9 @@
   const TYPES = [["general", I.box], ["reefer", I.clock], ["carrier", I.truck], ["customs", I.doc]];
   function types() { $("types").innerHTML = TYPES.map(([k, ic]) => `<button type="button" class="type ${k === type ? "on" : ""}" data-v="${k}">${ic}${RW.t(k)}</button>`).join(""); }
   function cities() { ["from", "to"].forEach((id, i) => { const s = $(id), cur = s.value; s.innerHTML = Object.keys(RW.CITIES).map((k) => `<option value="${k}">${RW.city(k)}</option>`).join(""); s.value = cur || (i ? "RUH" : "JED"); }); }
-  function outbox() { const n = RW.Outbox.list().length; $("outChip").classList.toggle("hidden", !n); $("outChip").textContent = (ar() ? "بانتظار الإرسال: " : "Waiting to send: ") + n; }
+  function outbox() {}
   function preview() {
-    $("tCode").textContent = RW.Store.nextTicket(); $("tDate").textContent = new Date().toLocaleDateString(ar() ? "ar-SA-u-ca-gregory" : "en-GB");
+    $("tCode").textContent = "TRK-••••"; $("tDate").textContent = new Date().toLocaleDateString(ar() ? "ar-SA-u-ca-gregory" : "en-GB");
     $("pvRoute").textContent = `${RW.cityShort($("from").value)} ← ${RW.cityShort($("to").value)}`; $("pvType").textContent = RW.t(type);
     $("pvPlate").textContent = $("plate").value || "—"; $("pvDriver").textContent = $("driver").value || "—";
     $("tempWrap").style.display = type === "reefer" ? "" : "none"; $("vinCount").textContent = $("vin").value.length + "/17";
@@ -131,18 +131,18 @@
   }
   $("f").addEventListener("submit", async (e) => {
     e.preventDefault(); if (!validate()) return RW.toast(ar() ? "راجع الحقول المظللة بالأحمر" : "Check the fields in red", "warn");
-    const btn = $("submit"); btn.disabled = true;
-    const v = { ticket: RW.Store.nextTicket(), name: $("name").value.trim(), carrier: $("carrier").value.trim() || "—", type, vin: $("vin").value, plate: $("plate").value.trim(),
-      driver: $("driver").value.trim(), phone: $("phone").value.trim(), from: $("from").value, to: $("to").value, customs: $("customs").value, declaration: $("decl").value.trim(),
-      temp: type === "reefer" ? +$("temp").value : undefined, status: "moving", progress: 0, speed: 0, fuel: 100, signal: 4, slot: "map", pallets: [0, 20],
-      shipment: "SHP-" + (78700 + Math.floor(Math.random() * 280)), createdAt: Date.now(), lastPing: Date.now(), history: Array(14).fill(0), stops: [] };
-    RW.Store.add(v);
-    const payload = { ticket_id: v.ticket, vehicle: { name: v.name, carrier: v.carrier, type: v.type, vin: v.vin, plate: v.plate, temp_target_c: v.temp ?? null },
-      driver: { name: v.driver, phone: v.phone || null }, route: { from: v.from, to: v.to }, customs: { status: v.customs, declaration: v.declaration || null }, shipment: v.shipment };
-    const r = await RW.n8n("register_vehicle", payload);
-    if (r.ok) RW.toast(`${v.ticket} · ${RW.t("synced")}`, "ok"); else { RW.Outbox.push({ action: "register_vehicle", payload }); RW.toast(`${v.ticket} · ${RW.t("offline")}`, "warn"); }
-    const code = v.ticket; $("f").reset(); btn.disabled = false; list(); outbox();
-    setTimeout(() => { $("tCode").textContent = code; $("tState").textContent = ar() ? "✓ صدرت التذكرة — نُسخ الرمز" : "✓ Ticket issued — code copied"; }, 10); RW.copy(code);
+    const btn = $("submit"); btn.disabled = true; btn.textContent = ar() ? "جارٍ الحفظ…" : "Saving…";
+    const hrs = { JED: 11, RUH: 1, DMM: 5, BTH: 7, HAD: 13, QSM: 4, MKH: 11, TBK: 14, KHB: 5 };
+    const payload = { name: $("name").value.trim(), carrier: $("carrier").value.trim() || null, type, vin: $("vin").value, plate: $("plate").value.trim(), driver: $("driver").value.trim(),
+      phone: $("phone").value.trim() || null, origin: $("from").value, dest: $("to").value, customs: $("customs").value, declaration: $("decl").value.trim() || null,
+      temp: type === "reefer" ? +$("temp").value : null, eta: new Date(Date.now() + (Math.abs((hrs[$("to").value] || 6) - (hrs[$("from").value] || 6)) + 2) * 3600000).toISOString() };
+    const r = await RW.api("/api/data", { action: "register", ...payload });
+    btn.disabled = false; preview();
+    if (!r.ok) { const e = r.data?.error; return RW.toast(e === "vin_exists" ? (ar() ? "هذا الـVIN مسجّل مسبقاً" : "VIN already registered") : (ar() ? "تعذّر الحفظ، تحقق من الاتصال وحاول مجدداً" : "Couldn't save — check your connection"), "err"); }
+    const v = r.data.vehicle; await RW.Store.load();
+    $("f").reset(); list();
+    setTimeout(() => { $("tCode").textContent = v.ticket; $("tState").textContent = ar() ? `✓ صدرت التذكرة · الشحنة ${v.shipment}` : `✓ Ticket issued · shipment ${v.shipment}`; }, 10);
+    RW.copy(v.ticket);
   });
   const render = () => { RW.applyLang(); types(); cities(); preview(); list(); outbox(); };
   document.addEventListener("rw:lang", render); render();

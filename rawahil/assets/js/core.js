@@ -10,12 +10,12 @@
 
   const T = {
     ar: { appName: "رواحل", tagline: "برج التحكم اللوجستي", fleet: "الشاحنات", team: "الفريق", register: "تسجيل شاحنة", dashboard: "لوحة التحكم",
-      search: "ابحث عن شاحنة، رافعة، لوحة أو VIN…", moving: "في الطريق", stopped: "متوقفة", loading: "يرجع للرصيف", delayed: "متأخرة", atDock: "على الرصيف",
+      search: "ابحث عن شاحنة، رافعة، لوحة أو VIN…", moving: "في الطريق", stopped: "متوقفة", loading: "تحميل / تفريغ", delayed: "متأخرة", atDock: "على الرصيف", delivered: "تم التسليم",
       cleared: "مُخلّصة", pending: "قيد التخليص", held: "محجوزة جمركياً", reefer: "مبردة", carrier: "ناقلة سيارات", customs: "ترانزيت", general: "بضائع عامة",
       track: "تتبع", action: "تنبيه", ask: "اسأل المساعد", locate: "تحديد في الموقع", copied: "تم النسخ", saved: "تم الحفظ",
       synced: "وصلت إلى n8n", offline: "حُفظت مؤقتاً — ستُرسل تلقائياً عند عودة الاتصال", cancel: "إلغاء", confirm: "موافقة وإرسال", save: "حفظ" },
     en: { appName: "Rawahil", tagline: "Logistics Control Tower", fleet: "Trucks", team: "Team", register: "Register truck", dashboard: "Dashboard",
-      search: "Search trucks, forklifts, plates or VIN…", moving: "In transit", stopped: "Stopped", loading: "Backing up", delayed: "Delayed", atDock: "At dock",
+      search: "Search trucks, forklifts, plates or VIN…", moving: "In transit", stopped: "Stopped", loading: "Loading", delayed: "Delayed", atDock: "At dock", delivered: "Delivered",
       cleared: "Cleared", pending: "Clearing", held: "Customs hold", reefer: "Reefer", carrier: "Car carrier", customs: "Transit", general: "General cargo",
       track: "Track", action: "Alert", ask: "Ask AI", locate: "Locate on site", copied: "Copied", saved: "Saved",
       synced: "Delivered to n8n", offline: "Queued — will send automatically when back online", cancel: "Cancel", confirm: "Approve & send", save: "Save" }
@@ -64,8 +64,22 @@
     add(v) { const l = Store.all(); l.unshift(v); Store.save(l); return v; },
     find(q) { q = (q || "").trim().toLowerCase().replace(/\s+/g, ""); if (!q) return null;
       return Store.all().find((v) => [v.ticket, v.vin, v.plate].some((f) => (f || "").toLowerCase().replace(/\s+/g, "").includes(q))) || null; },
-    nextTicket() { let n = 2300; Store.all().forEach((v) => { const k = parseInt((v.ticket || "").split("-")[1], 10); if (k >= n) n = k + 1; }); return "TRK-" + n; },
-    reset() { LS.del(STORE_KEY); }
+    nextTicket() { let n = 2329; Store.all().forEach((v) => { const k = parseInt((v.ticket || "").split("-")[1], 10); if (k >= n) n = k + 1; }); return "TRK-" + n; },
+    reset() { LS.del(STORE_KEY); },
+    fromServer(x) {
+      const h = Array.from({ length: 14 }, (_, k) => Math.max(0, Math.round((x.speed || 0) + Math.sin(k + x.ticket.length) * (x.speed ? 9 : 0))));
+      return { ticket: x.ticket, name: x.name, carrier: x.carrier, type: x.type, vin: x.vin, plate: x.plate, driver: x.driver, phone: x.phone, from: x.origin, to: x.dest,
+        customs: x.customs, status: x.status, slot: x.slot, pallets: [x.pallets_loaded, x.pallets_total], shipment: x.shipment, progress: +x.progress || 0, speed: x.speed || 0,
+        fuel: x.fuel ?? 0, signal: x.signal ?? 0, temp: x.temp, gps: x.lat != null ? { lat: x.lat, lng: x.lng } : null, gpsTs: x.last_ping ? Date.parse(x.last_ping) : null,
+        lastPing: Date.parse(x.last_ping || x.updated_at), eta: x.eta ? Date.parse(x.eta) : null, delay_reason: x.delay_reason, sample: x.sample, updated: Date.parse(x.updated_at),
+        events: (x.events || []).map((e) => ({ ...e, at: Date.parse(e.at) })), history: h,
+        stops: (x.stops || []).map((s) => ({ ar: s.place_ar, en: s.place_en, min: s.minutes, at: Date.parse(s.at), kind: s.kind })) };
+    },
+    async load() {
+      const r = await api("/api/data", { action: "fleet" });
+      if (!r.ok || !Array.isArray(r.data.vehicles)) return null;
+      const list = r.data.vehicles.map(Store.fromServer); LS.set(STORE_KEY, list); return list;
+    }
   };
 
   async function api(path, body, { timeout = 15000, method } = {}) {
@@ -134,7 +148,7 @@
     if (s < 60) return ar ? `قبل ${s} ث` : `${s}s ago`; const mm = Math.round(s / 60); if (mm < 60) return ar ? `قبل ${mm} د` : `${mm}m ago`; const h = Math.round(mm / 60); return ar ? `قبل ${h} س` : `${h}h ago`; };
   const city = (c) => (CITIES[c] ? CITIES[c][lang()] : c);
   const cityShort = (c) => (CITIES[c] ? CITIES[c].short[lang() === "ar" ? 0 : 1] : c);
-  const statusChip = (s) => ({ moving: "c-blue", stopped: "c-amber", loading: "c-blue", delayed: "c-red", atDock: "c-green" }[s] || "");
+  const statusChip = (s) => ({ moving: "c-blue", stopped: "c-amber", loading: "c-blue", delayed: "c-red", atDock: "c-green", delivered: "c-green" }[s] || "");
   const customsChip = (s) => ({ cleared: "c-green", pending: "c-amber", held: "c-red" }[s] || "");
   const initials = (n) => (n || "?").split(" ").map((w) => w[0]).slice(0, 2).join("");
   const hue = (s) => { let h = 0; for (const ch of s || "") h = (h * 31 + ch.charCodeAt(0)) % 360; return `hsl(${h} 45% 52%)`; };

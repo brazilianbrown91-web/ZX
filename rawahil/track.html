@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>تتبع شحنتك · رواحل</title>
+<meta name="description" content="تتبع شحنتك برقم الشحنة أو رقم التذكرة">
+<link rel="icon" href="/assets/favicon.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/assets/css/app.css">
+<style>
+  body{background:#fff}
+  header{display:flex;align-items:center;justify-content:space-between;max-width:960px;margin:0 auto;padding:18px 20px}
+  .band{background:var(--blue);color:#fff;padding:46px 20px 90px}
+  .band .in{max-width:960px;margin:0 auto}.band h1{font-size:clamp(26px,3.4vw,38px);letter-spacing:-.01em}.band p{opacity:.85;margin-top:6px}
+  .sf{display:flex;gap:8px;margin-top:22px;max-width:560px}.sf input{height:50px;font-size:16px;border:0;direction:ltr;text-align:start}.sf .btn{height:50px;padding:0 22px;background:#151935;color:#fff}
+  main{max-width:960px;margin:-60px auto 60px;padding:0 20px;display:grid;gap:16px}
+  .res{padding:24px;border-radius:20px;box-shadow:var(--shadow-lg)}
+  .hd{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:flex-start}
+  .hd small{color:var(--muted);font-size:12px}.hd b{font:700 22px var(--mono);display:block}
+  .big{font-size:24px;font-weight:700;margin-top:18px}.sub{color:var(--muted);margin-top:4px}
+  .delay{display:flex;gap:10px;margin-top:14px;padding:12px 14px;border-radius:12px;background:var(--red-soft);color:#A3262A;font-size:13.5px}
+  .route{display:grid;grid-template-columns:1fr auto 1fr;gap:12px;align-items:center;margin-top:22px;padding:16px;border-radius:14px;background:var(--bg2)}
+  .route span{display:block;font-size:11.5px;color:var(--muted)}.route b{font-size:15px}.route .line{height:2px;width:80px;background:linear-gradient(90deg,var(--blue) var(--p),#D9DDEB var(--p))}
+  .steps{display:flex;margin-top:26px}
+  .st{flex:1;text-align:center;position:relative;font-size:12px;color:var(--dim)}
+  .st:before{content:"";position:absolute;top:13px;inset-inline-start:-50%;width:100%;height:3px;background:#E3E6F0;z-index:0}.st:first-child:before{display:none}
+  .st.done:before,.st.cur:before{background:var(--blue)}
+  .st i{position:relative;z-index:1;width:28px;height:28px;margin:0 auto 8px;border-radius:50%;display:grid;place-items:center;background:#fff;border:3px solid #E3E6F0;font-style:normal}
+  .st.done i{background:var(--blue);border-color:var(--blue);color:#fff}.st.cur i{border-color:var(--blue)}.st.cur,.st.done{color:var(--text);font-weight:600}
+  .st i svg{width:13px;height:13px}
+  .tl{padding:22px;border-radius:20px}.tl h3{font-size:15px;margin-bottom:12px}
+  .ev{display:grid;grid-template-columns:110px 16px 1fr;gap:12px;padding:10px 0}
+  .ev time{font:500 12px var(--mono);color:var(--muted);text-align:end;unicode-bidi:plaintext}.ev .dot{width:10px;height:10px;border-radius:50%;background:var(--blue);margin-top:5px;box-shadow:0 0 0 4px var(--blue-soft)}
+  .ev.red .dot{background:var(--red);box-shadow:0 0 0 4px var(--red-soft)}.ev b{font-size:13.5px}.ev p{font-size:12.5px;color:var(--muted)}
+  .empty{padding:40px;text-align:center;color:var(--muted)}
+  footer{text-align:center;color:var(--dim);font-size:12px;padding:30px}
+  @media (max-width:600px){.st b{display:none}.ev{grid-template-columns:78px 14px 1fr}}
+</style>
+</head>
+<body>
+<header><a class="brand" href="/track"><span class="brand-mark" id="lg"></span><span data-i18n="appName"></span></a><button class="btn btn-ghost btn-sm" id="lang">English</button></header>
+<section class="band"><div class="in">
+  <h1 data-ar="تتبّع شحنتك" data-en="Track your shipment"></h1>
+  <p data-ar="أدخل رقم الشحنة (SHP) أو رقم التذكرة (TRK) الموجود في رسالة التأكيد." data-en="Enter the shipment (SHP) or ticket (TRK) number from your confirmation."></p>
+  <form class="sf" id="f"><input class="input" id="t" placeholder="SHP-78640" autocomplete="off" aria-label="Tracking number"><button class="btn" id="go" data-ar="تتبّع" data-en="Track"></button></form>
+</div></section>
+<main id="out"></main>
+<footer><span id="co"></span> · <span data-ar="يتم تحديث الحالة مباشرة من فريق العمليات" data-en="Status is updated live by the operations team"></span></footer>
+<script src="/assets/js/core.js"></script>
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id), I = RW.ICON, ar = () => RW.lang() === "ar", tr = (a, e) => (ar() ? a : e), esc = RW.esc;
+  $("lg").innerHTML = I.logo;
+  const setL = () => ($("lang").textContent = ar() ? "English" : "العربية"); $("lang").onclick = () => { RW.toggleLang(); setL(); last && draw(last); }; RW.applyLang(); setL();
+  const fmt = (d) => new Date(d).toLocaleString(ar() ? "ar-SA-u-ca-gregory-nu-latn" : "en-GB", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  let last = null;
+  async function track(t) {
+    t = t.trim().toUpperCase(); if (!t) return; history.replaceState(null, "", "?t=" + encodeURIComponent(t));
+    $("out").innerHTML = `<div class="card res empty">${tr("جارٍ البحث…", "Searching…")}</div>`;
+    const r = await RW.api("/api/track?t=" + encodeURIComponent(t));
+    if (!r.ok) { last = null; $("out").innerHTML = `<div class="card res empty"><b>${tr("لم نجد شحنة بهذا الرقم", "We couldn't find that number")}</b><p style="margin-top:6px">${tr("تأكد من الرقم كما ورد في رسالة التأكيد، مثل SHP-78640.", "Check the number in your confirmation, e.g. SHP-78640.")}</p></div>`; return; }
+    last = r.data; draw(r.data);
+  }
+  function draw(d) {
+    const s = d.shipment, ev = d.events || []; $("co").textContent = d.company || "";
+    const order = ["created", "moving", "customs", "atDock", "delivered"], idx = s.status === "delivered" ? 4 : ["atDock", "loading"].includes(s.status) && s.dest === "RUH" ? 3 : s.customs !== "cleared" ? 2 : 1;
+    const steps = [[I.doc, tr("تم استلام الطلب", "Order received")], [I.truck, tr("في الطريق", "On the way")], [I.shield, tr("التخليص الجمركي", "Customs")], [I.dock, tr("في المستودع", "At the hub")], [I.check, tr("تم التسليم", "Delivered")]];
+    const head = { delivered: tr("تم تسليم شحنتك", "Your shipment was delivered"), delayed: tr("شحنتك متأخرة قليلاً", "Your shipment is running late"), atDock: tr("شحنتك في المستودع", "Your shipment is at the hub"),
+      loading: tr("جارٍ تجهيز شحنتك", "Your shipment is being handled"), stopped: tr("شحنتك متوقفة مؤقتاً", "Your shipment is briefly on hold"), moving: tr("شحنتك في الطريق", "Your shipment is on the way") }[s.status] || "";
+    const kind = (e) => e.kind === "created" ? tr("تم إنشاء الشحنة", "Shipment created") : e.kind === "delay" ? tr("تأخير", "Delay") : RW.t(e.status);
+    $("out").innerHTML = `<div class="card res">
+      <div class="hd"><div><small>${tr("رقم الشحنة", "Shipment")}</small><b>${esc(s.shipment || s.ticket)}</b></div><div style="text-align:end"><small>${tr("الناقل", "Carrier")}</small><div style="font-weight:600">${esc(s.carrier || "—")}</div></div></div>
+      <div class="big">${head}</div>
+      <div class="sub">${s.status === "delivered" ? fmt(s.updated_at) : s.eta ? tr("الوصول المتوقع: ", "Expected: ") + fmt(s.eta) : tr("آخر تحديث: ", "Last update: ") + fmt(s.updated_at)}</div>
+      ${s.status === "delayed" && s.delay_reason ? `<div class="delay">${I.bell.replace("<svg", '<svg width="16" height="16"')}<span><b>${tr("سبب التأخير:", "Reason:")}</b> ${esc(s.delay_reason)}</span></div>` : ""}
+      <div class="route" style="--p:${Math.round((s.status === "delivered" ? 1 : s.progress || 0) * 100)}%"><div><span>${tr("من", "From")}</span><b>${esc(RW.city(s.origin))}</b></div><div class="line"></div><div style="text-align:end"><span>${tr("إلى", "To")}</span><b>${esc(RW.city(s.dest))}</b></div></div>
+      <div class="steps">${steps.map(([ic, n], i) => `<div class="st ${i < idx ? "done" : i === idx ? "cur" : ""}"><i>${i < idx ? I.check : ic}</i><b>${n}</b></div>`).join("")}</div></div>
+      <div class="card tl"><h3>${tr("سجل الشحنة", "Shipment history")}</h3>${ev.length ? ev.map((e) => `<div class="ev ${e.kind === "delay" ? "red" : ""}"><time>${fmt(e.at)}</time><span class="dot"></span><div><b>${kind(e)}</b>${e.reason ? `<p>${esc(e.reason)}</p>` : ""}</div></div>`).join("") : `<p class="muted">—</p>`}</div>`;
+  }
+  $("f").onsubmit = (e) => { e.preventDefault(); track($("t").value); };
+  const q = new URLSearchParams(location.search).get("t"); if (q) { $("t").value = q; track(q); }
+})();
+</script>
+</body>
+</html>
