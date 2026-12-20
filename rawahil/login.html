@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>رواحل · تسجيل الدخول</title>
+<link rel="icon" href="/assets/favicon.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/assets/css/app.css">
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+<style>
+  body{min-height:100vh;display:grid;grid-template-columns:minmax(0,1.25fr) minmax(380px,1fr);background:#fff}
+  .hero{position:relative;overflow:hidden;background:#E9ECF7;margin:12px;border-radius:24px}
+  #yard{position:absolute;inset:0}#yard canvas{width:100%!important;height:100%!important;display:block}
+  .hero .shade{position:absolute;inset:auto 0 0 0;height:55%;background:linear-gradient(to top,rgba(233,236,247,.96),rgba(233,236,247,0));pointer-events:none}
+  .hero .copy{position:absolute;inset-inline:36px;bottom:34px;pointer-events:none}
+  .hero h1{font-size:clamp(26px,2.6vw,38px);line-height:1.2;letter-spacing:-.01em;max-width:520px}
+  .hero p{color:var(--muted);margin-top:10px;max-width:470px}
+  .hero .facts{display:flex;gap:10px;margin-top:20px;flex-wrap:wrap}
+  .hero .fact{background:#fff;border:1px solid var(--line);border-radius:12px;padding:9px 13px;box-shadow:var(--shadow)}
+  .hero .fact b{font:700 17px var(--mono)}.hero .fact span{display:block;font-size:11.5px;color:var(--muted)}
+  .hero .brand{position:absolute;top:26px;inset-inline-start:30px}
+  .side{display:flex;flex-direction:column;justify-content:center;padding:40px clamp(28px,6vw,80px)}
+  .box{width:min(380px,100%)}
+  .box h2{font-size:26px;letter-spacing:-.01em;margin-bottom:6px}
+  .form{display:flex;flex-direction:column;gap:16px;margin-top:28px}
+  .pw{position:relative}.pw button{position:absolute;inset-inline-end:10px;top:50%;transform:translateY(-50%);font-size:12px;color:var(--muted);padding:4px}
+  .row{display:flex;justify-content:space-between;align-items:center;font-size:12.5px}
+  .foot{margin-top:40px;font-size:12px;color:var(--dim);display:flex;justify-content:space-between}
+  .note{display:flex;gap:10px;align-items:flex-start;padding:12px;border-radius:12px;background:var(--bg2);font-size:12px;color:var(--muted);margin-top:22px}
+  .note svg{width:16px;height:16px;color:var(--green);flex:none;margin-top:1px}
+  @media (max-width:900px){body{grid-template-columns:1fr}.hero{height:300px}.hero .copy{bottom:20px}.hero p,.hero .facts{display:none}}
+</style>
+</head>
+<body>
+<section class="hero"><div id="yard"></div><div class="shade"></div>
+  <a class="brand"><span class="brand-mark" id="lg"></span><span data-i18n="appName"></span></a>
+  <div class="copy">
+    <h1 data-ar="كل شاحنة وكل رصيف وكل طبلية — أمامك في لحظتها." data-en="Every truck, every dock, every pallet — in front of you, live."></h1>
+    <p data-ar="برج تحكم واحد لمركز الرياض اللوجستي: تتبع الشاحنات، الأرصفة، الرافعات والتخليص الجمركي، مع مساعد يعمل عبر n8n." data-en="One control tower for Riyadh Logistics Hub: trucks, docks, forklifts and customs, with an assistant that runs on n8n."></p>
+    <div class="facts"><div class="fact"><b>1,284</b><span data-ar="شحنة هذا الشهر" data-en="shipments this month"></span></div><div class="fact"><b style="color:var(--green)">96.4%</b><span data-ar="تسليم في الموعد" data-en="on-time delivery"></span></div><div class="fact"><b>3</b><span data-ar="أرصفة · 3 رافعات" data-en="docks · 3 forklifts"></span></div></div>
+  </div>
+</section>
+<section class="side"><div class="box">
+  <div style="display:flex;justify-content:space-between;align-items:center"><span class="chip c-blue">RUH-01</span><button class="btn btn-ghost btn-sm" id="langBtn">English</button></div>
+  <h2 style="margin-top:26px" data-ar="تسجيل الدخول" data-en="Sign in"></h2>
+  <p class="muted" data-ar="استخدم حساب العمليات الخاص بك." data-en="Use your operations account."></p>
+  <form class="form" id="f" novalidate>
+    <div class="field"><label for="email" data-ar="البريد الإلكتروني" data-en="Email"></label><input class="input" id="email" type="email" dir="ltr" autocomplete="username" placeholder="name@company.sa"></div>
+    <div class="field"><label for="pass" data-ar="كلمة المرور" data-en="Password"></label>
+      <div class="pw"><input class="input" id="pass" type="password" dir="ltr" autocomplete="current-password"><button type="button" id="eye" data-ar="إظهار" data-en="Show"></button></div>
+      <span class="hint" id="msg" role="alert"></span></div>
+    <div class="row"><span class="muted" data-ar="الجلسة تنتهي بعد 12 ساعة" data-en="Session lasts 12 hours"></span><a class="muted" href="#" id="forgot" data-ar="نسيت كلمة المرور؟" data-en="Forgot password?"></a></div>
+    <button class="btn btn-primary" style="height:46px" type="submit" id="go" data-ar="دخول" data-en="Sign in"></button>
+  </form>
+  <div class="note"><span id="shIc"></span><span data-ar="الدخول يُتحقق منه على الخادم، والجلسة محفوظة في ملف تعريف مشفّر لا يمكن تعديله من المتصفح." data-en="Sign-in is verified on the server; the session is a signed cookie the browser can't edit."></span></div>
+  <div class="foot"><span>© 2026 رواحل</span><span>RUH-01 · v1.2</span></div>
+</div></section>
+<script src="/assets/js/core.js"></script>
+<script type="module">
+  RW.applyLang();
+  document.getElementById("lg").innerHTML = RW.ICON.logo; document.getElementById("shIc").innerHTML = RW.ICON.shield;
+  const lb = document.getElementById("langBtn"); const setLb = () => (lb.textContent = RW.lang() === "ar" ? "English" : "العربية"); setLb();
+  lb.onclick = () => { RW.toggleLang(); setLb(); };
+  const pass = document.getElementById("pass"); document.getElementById("eye").onclick = () => (pass.type = pass.type === "password" ? "text" : "password");
+  document.getElementById("forgot").onclick = (e) => { e.preventDefault(); RW.toast(RW.lang() === "ar" ? "تواصل مع مسؤول النظام لإعادة تعيين كلمة المرور" : "Ask your administrator to reset your password"); };
+  if (await RW.Auth.load()) location.replace("/dashboard");
+  document.getElementById("f").onsubmit = async (e) => {
+    e.preventDefault(); const em = document.getElementById("email"), msg = document.getElementById("msg"), btn = document.getElementById("go"), ar = RW.lang() === "ar";
+    em.classList.remove("err"); pass.classList.remove("err"); msg.className = "hint"; msg.textContent = "";
+    if (!/^\S+@\S+\.\S+$/.test(em.value)) { em.classList.add("err"); msg.className = "hint err"; msg.textContent = ar ? "أدخل بريداً إلكترونياً صحيحاً" : "Enter a valid email"; return; }
+    if (!pass.value) { pass.classList.add("err"); msg.className = "hint err"; msg.textContent = ar ? "أدخل كلمة المرور" : "Enter your password"; return; }
+    btn.disabled = true; btn.textContent = ar ? "جارٍ التحقق…" : "Checking…";
+    const r = await RW.api("/api/login", { email: em.value.trim(), password: pass.value });
+    if (r.ok) { sessionStorage.setItem("rw_me", JSON.stringify(r.data.user)); location.replace("/dashboard"); return; }
+    btn.disabled = false; btn.textContent = ar ? "دخول" : "Sign in"; pass.classList.add("err"); msg.className = "hint err";
+    msg.textContent = r.reason === "network" || r.reason === "timeout" ? (ar ? "تعذّر الاتصال بالخادم، حاول مرة أخرى" : "Couldn't reach the server, try again") : (ar ? "البريد أو كلمة المرور غير صحيحة" : "Wrong email or password");
+  };
+  try { const { createScene } = await import("/assets/js/scene3d.js"); const s = createScene(document.getElementById("yard"));
+    s.setData({ trucks: RW.Store.all().filter((v) => v.slot && v.slot !== "map"), lifts: [{ id: "FL-01", status: "moving" }, { id: "FL-02", status: "moving" }, { id: "FL-03", status: "moving" }] });
+    let a = 0; const spin = () => { a += 1; if (a % 900 === 0) s.rotate(1); requestAnimationFrame(spin); }; spin(); } catch {}
+</script>
+</body>
+</html>

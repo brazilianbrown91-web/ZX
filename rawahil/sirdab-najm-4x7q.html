@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow,noarchive">
+<title>رواحل · مركز الربط</title>
+<link rel="icon" href="/assets/favicon.svg">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/assets/css/app.css">
+<style>
+  main{max-width:980px;margin:0 auto;padding:26px 20px 60px;display:grid;gap:16px}
+  .sec{padding:20px}.sec h3{font-size:14px;margin-bottom:12px;display:flex;align-items:center;gap:8px}.sec h3 svg{width:16px;height:16px;color:var(--blue)}
+  .stat{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+  .stat div{padding:12px 14px;border-radius:12px;background:var(--bg2)}.stat span{display:block;font-size:11.5px;color:var(--muted)}.stat b{font:600 14px var(--mono);word-break:break-all}
+  .log{max-height:280px;overflow:auto;font-size:12.5px}
+  .log .r{display:grid;grid-template-columns:110px 1fr auto;gap:10px;padding:9px 4px;border-bottom:1px solid var(--line);align-items:center}
+  .log .r:last-child{border:0}
+  pre{margin-top:10px;padding:12px;border-radius:12px;background:var(--bg2);font:11.5px ui-monospace,Menlo,monospace;direction:ltr;text-align:left;white-space:pre-wrap;max-height:240px;overflow:auto}
+  @media (max-width:640px){.stat{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<main>
+  <div style="display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap">
+    <div><h1 style="font-size:22px" data-ar="مركز الربط مع n8n" data-en="n8n connection centre"></h1>
+      <p class="muted" data-ar="للمسؤول فقط. الرابط والمفتاح محفوظان في إعدادات الخادم ولا يظهران هنا ولا يمكن تعديلهما من المتصفح." data-en="Admins only. The webhook and key live in server settings — never shown here and not editable from the browser."></p></div>
+    <span class="chip" id="state"></span>
+  </div>
+  <section class="card sec"><h3><span id="i1"></span><span data-ar="حالة الاتصال" data-en="Connection"></span></h3>
+    <div class="stat"><div><span data-ar="الخادم" data-en="Host"></span><b id="host">—</b></div><div><span data-ar="المسار" data-en="Path"></span><b id="path">—</b></div><div><span data-ar="آخر فحص" data-en="Last check"></span><b id="last">—</b></div></div>
+    <div style="display:flex;gap:8px;margin-top:14px;flex-wrap:wrap"><button class="btn btn-primary btn-sm" id="ping"></button><button class="btn btn-ghost btn-sm" id="ai"></button><button class="btn btn-ghost btn-sm" id="flush"></button></div>
+    <pre id="out" class="hidden"></pre></section>
+  <section class="card sec"><h3><span id="i2"></span><span data-ar="طلبات بانتظار الإرسال" data-en="Queued requests"></span></h3><div class="log" id="queue"></div></section>
+  <section class="card sec"><h3><span id="i3"></span><span data-ar="آخر التنبيهات المعتمدة" data-en="Recent approved alerts"></span></h3><div class="log" id="alerts"></div></section>
+  <section class="card sec"><h3><span id="i4"></span><span data-ar="تغيير الرابط أو المفتاح" data-en="Changing the webhook or key"></span></h3>
+    <p class="muted" style="font-size:13px" data-ar="من لوحة Vercel ← المشروع ← Settings ← Environment Variables: عدّل N8N_WEBHOOK_URL أو N8N_API_KEY ثم أعد النشر. المفتاح نفسه يجب أن يطابق عقدة Auth & validate في n8n." data-en="Vercel → project → Settings → Environment Variables: edit N8N_WEBHOOK_URL or N8N_API_KEY, then redeploy. The key must match the Auth & validate node in n8n."></p></section>
+</main>
+<script src="/assets/js/core.js"></script>
+<script type="module">
+  const me = await RW.Auth.load(); if (!me || me.role !== "admin") location.replace("/dashboard");
+  RW.mountTopbar(""); const $ = (id) => document.getElementById(id), ar = () => RW.lang() === "ar", I = RW.ICON;
+  $("i1").innerHTML = I.plug; $("i2").innerHTML = I.clock; $("i3").innerHTML = I.bell; $("i4").innerHTML = I.shield;
+  const show = (o) => { $("out").classList.remove("hidden"); $("out").textContent = JSON.stringify(o, null, 2); };
+  async function status() {
+    const r = await RW.api("/api/n8n"); const c = r.ok && r.data.configured;
+    $("state").className = "chip " + (c ? "c-green" : "c-red"); $("state").innerHTML = `<span class="dot"></span>${c ? (ar() ? "مُعدّ" : "Configured") : (ar() ? "غير مُعدّ" : "Not configured")}`;
+    $("host").textContent = r.data?.host || "—"; $("path").textContent = r.data?.path || "—";
+  }
+  async function ping() { $("ping").disabled = true; const t = performance.now(); const r = await RW.n8n("fleet_snapshot", {});
+    $("last").textContent = `${r.ok ? "✓" : "✕"} ${Math.round(performance.now() - t)} ms · ${new Date().toLocaleTimeString("en-GB")}`; show(r.ok ? r.data : { error: r.reason, ...r.data }); $("ping").disabled = false; }
+  function logs() {
+    const q = RW.Outbox.list(), a = RW.LS.get("rw_alerts", []);
+    $("queue").innerHTML = q.length ? q.map((x) => `<div class="r"><span class="num muted">${new Date(x.at || Date.now()).toLocaleString("en-GB")}</span><span>${x.action} · ${RW.esc(x.payload?.ticket_id || "")}</span><span class="chip c-amber">${ar() ? "بالانتظار" : "Queued"}</span></div>`).join("")
+      : `<p class="muted" style="font-size:12.5px">${ar() ? "لا يوجد شيء بالانتظار." : "Nothing queued."}</p>`;
+    $("alerts").innerHTML = a.length ? a.slice(0, 20).map((x) => `<div class="r"><span class="num muted">${new Date(x.at).toLocaleString("en-GB")}</span><span>${RW.esc(x.alert?.message || "")}</span><span class="chip ${x.ok ? "c-green" : "c-amber"}">${x.ok ? "n8n ✓" : (ar() ? "مؤجل" : "Queued")}</span></div>`).join("")
+      : `<p class="muted" style="font-size:12.5px">${ar() ? "لا توجد تنبيهات بعد." : "No alerts yet."}</p>`;
+  }
+  $("ping").onclick = ping;
+  $("ai").onclick = async () => { const v = RW.Store.all()[0]; $("ai").disabled = true; const r = await RW.n8n("ai_query", { ticket_id: v.ticket, query: ar() ? "ما حالة الشحنة باختصار؟" : "Status in one line?", context: { status: v.status, customs: v.customs }, lang: RW.lang() }, { timeout: 30000 }); show(r.ok ? r.data : { error: r.reason, ...r.data }); $("ai").disabled = false; };
+  $("flush").onclick = async () => { const n = await RW.Outbox.flush(); RW.toast(ar() ? `أُرسل ${n}` : `Sent ${n}`, n ? "ok" : ""); logs(); };
+  const render = () => { RW.applyLang(); $("ping").innerHTML = I.plug + (ar() ? "فحص الاتصال" : "Test connection"); $("ai").innerHTML = I.spark + (ar() ? "تجربة المساعد" : "Test assistant"); $("flush").innerHTML = I.send + (ar() ? "إرسال المؤجل" : "Send queued"); logs(); status(); };
+  document.addEventListener("rw:lang", render); render();
+</script>
+</body>
+</html>
