@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   const EXCELJS_URL = new URL('assets/vendor/exceljs.min.js', document.baseURI).href;
-  const DEFAULT_WEBHOOK = ''; // ضع رابط Production Webhook هنا ليعمل الموقع مباشرة، أو أدخله من الإعدادات
+  const DEFAULT_WEBHOOK = 'https://zyxt.app.n8n.cloud/webhook/ai-hub'; // ضع رابط Production Webhook هنا ليعمل الموقع مباشرة، أو أدخله من الإعدادات
   const LS_SETTINGS = 'aihub.settings.v1';
   const SS_SESSION = 'aihub.session.v1';
   const $ = (s, r = document) => r.querySelector(s);
@@ -59,6 +59,32 @@
     tg: '<path d="m21 4-18 7 6 2 2 6 3-4 5 4z"/><path d="m9 13 8-6"/>',
   };
   const ic = (n) => '<svg class="i" viewBox="0 0 24 24" aria-hidden="true">' + (ICON[n] || '') + '</svg>';
+
+
+  // ---------- illustrations (original SVG) ----------
+  const ART = {
+    email: `<svg viewBox="0 0 400 300" aria-hidden="true"><defs><linearGradient id="ea" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFE1EF"/><stop offset="1" stop-color="#FF9CCB"/></linearGradient><linearGradient id="eb" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FF7DB8"/><stop offset="1" stop-color="#C2337A"/></linearGradient><linearGradient id="ec" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#C9D7FF"/><stop offset="1" stop-color="#7C9BFF"/></linearGradient></defs>
+      <ellipse cx="200" cy="270" rx="150" ry="18" fill="#0B0A26" opacity=".45"/>
+      <g transform="translate(70 120) rotate(-10)"><rect width="190" height="120" rx="18" fill="url(#ec)"/><path d="M8 14 95 72 182 14" fill="none" stroke="#4E6CD9" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/></g>
+      <g transform="translate(120 70) rotate(6)"><rect width="210" height="140" rx="20" fill="url(#ea)"/><rect y="118" width="210" height="22" rx="11" fill="#FF9CCB"/><path d="M10 16 105 84 200 16" fill="none" stroke="url(#eb)" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/></g>
+      <g transform="translate(300 52)"><circle r="34" fill="#FFD45C"/><circle r="34" fill="none" stroke="#fff" stroke-opacity=".5" stroke-width="4"/><text y="13" text-anchor="middle" font-size="38" font-weight="800" fill="#7A4B00" font-family="Arial">3</text></g>
+      <g fill="#fff" opacity=".9"><circle cx="60" cy="70" r="5"/><circle cx="350" cy="200" r="4"/><circle cx="90" cy="250" r="3"/></g></svg>`,
+    report: `<svg viewBox="0 0 400 300" aria-hidden="true"><defs><linearGradient id="ra" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#DCE3FF"/></linearGradient></defs>
+      <ellipse cx="200" cy="272" rx="140" ry="16" fill="#0B0A26" opacity=".45"/>
+      <g transform="translate(95 40) rotate(-4)"><rect width="200" height="230" rx="18" fill="url(#ra)"/><rect x="22" y="24" width="110" height="14" rx="7" fill="#1A1848"/><rect x="22" y="48" width="150" height="9" rx="4.5" fill="#B9C3EE"/>
+        <rect x="26" y="150" width="28" height="56" rx="7" fill="#5B8CFF"/><rect x="66" y="118" width="28" height="88" rx="7" fill="#FF5FA8"/><rect x="106" y="134" width="28" height="72" rx="7" fill="#4BE3A0"/><rect x="146" y="98" width="28" height="108" rx="7" fill="#FFD45C"/>
+        <rect x="22" y="74" width="156" height="9" rx="4.5" fill="#D5DBF5"/></g>
+      <g transform="translate(300 90)"><circle r="46" fill="#5B8CFF"/><path d="M0 0 L0 -46 A46 46 0 0 1 43 16 Z" fill="#FF5FA8"/><circle r="18" fill="#1A1848"/></g>
+      <g fill="#fff"><circle cx="70" cy="90" r="4"/><circle cx="340" cy="230" r="5"/></g></svg>`,
+    sheet: `<svg viewBox="0 0 400 300" aria-hidden="true"><defs><linearGradient id="sa" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#E7FFF3"/><stop offset="1" stop-color="#A9F0CF"/></linearGradient></defs>
+      <ellipse cx="200" cy="272" rx="150" ry="16" fill="#0B0A26" opacity=".45"/>
+      <g transform="translate(70 60) skewY(-6)"><rect width="260" height="190" rx="18" fill="url(#sa)"/><rect width="260" height="38" rx="18" fill="#1E8A5C"/><rect y="20" width="260" height="18" fill="#1E8A5C"/>
+        <g stroke="#7FD6B0" stroke-width="2.5"><path d="M0 80H260M0 120H260M0 160H260M70 38V190M140 38V190M200 38V190"/></g>
+        <rect x="76" y="86" width="58" height="28" rx="6" fill="#FFD45C"/><rect x="146" y="126" width="48" height="28" rx="6" fill="#FF9CCB"/><text x="14" y="26" font-size="17" font-weight="800" fill="#fff" font-family="Arial">fx  =XLOOKUP</text></g>
+      <g transform="translate(320 70)"><circle r="30" fill="#4BE3A0"/><path d="M-13 1 -3 11 15 -9" fill="none" stroke="#0E3B2C" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/></g></svg>`,
+    bot: `<svg viewBox="0 0 120 130" aria-hidden="true"><rect x="58" y="4" width="4" height="18" fill="#C9D7FF"/><circle cx="60" cy="6" r="6" fill="#FF5FA8"/><rect x="14" y="22" width="92" height="74" rx="22" fill="#E4E9FF"/><rect x="24" y="34" width="72" height="44" rx="14" fill="#1A1848"/><circle cx="46" cy="56" r="7" fill="#59D4FF"/><circle cx="74" cy="56" r="7" fill="#59D4FF"/><rect x="30" y="98" width="60" height="26" rx="10" fill="#8FA6FF"/></svg>`,
+    plane: `<svg viewBox="0 0 140 110" aria-hidden="true"><path d="M8 52 130 6 96 100 66 70z" fill="#FFFFFF"/><path d="M66 70 130 6 58 96z" fill="#C9D7FF"/><path d="M66 70 58 96 78 80z" fill="#8FA6FF"/></svg>`,
+  };
 
   function toast(msg, ms = 2600) {
     const t = document.createElement('div');
@@ -146,50 +172,39 @@
     location.hash = '#/login'; renderLogin();
   }
 
+  const skyTop = (navHtml) => `<div class="stars"></div><div class="cloud c1"></div><div class="cloud c2"></div><div class="cloud c3"></div>
+      <nav class="topnav">${navHtml}</nav>`;
   // ---------- login ----------
   function renderLogin() {
     const demo = isDemo();
     document.title = 'تسجيل الدخول — مركز الوكلاء';
     app.innerHTML = `
-    <div class="login-frame">
-      <header class="bar">
-        <a class="logo-blk" href="#/login"><b>&lt;/&gt;</b> مركز الوكلاء</a>
-        <nav class="navlinks" aria-hidden="true"><span>البريد</span><span>التقارير</span><span>الجداول</span><span>تيليجرام</span></nav>
-        <div class="bar-end"><button class="bar-btn purple" id="openSettings">${ic('gear')} إعدادات الربط</button></div>
-      </header>
-      <main class="login">
-        <section class="login-left gridpaper">
-          <span class="tag">AI AGENTS HUB · n8n</span>
-          <h1>ثلاثة وكلاء<br>يعملون لإدارتك</h1>
-          <p class="lead">بريد يُفرز ويُصاغ، تقارير تنفيذية جاهزة للطباعة، وملفات Excel بالدوال الصحيحة — مع اعتماد بشري قبل أي إجراء خارجي.</p>
-          <div class="actions">
-            <span class="status-pill ${demo ? 'demo' : ''}"><i></i>${demo ? 'وضع تجريبي' : 'متصل بـ n8n'}</span>
-            <span class="status-pill"><i style="background:var(--purple)"></i>HUMAN-IN-THE-LOOP</span>
-          </div>
-          <div class="code-card"><span class="c">&gt;</span> const <span class="k">agents</span> = {<br>
-            &nbsp;&nbsp;<span class="k">email</span>: <span class="s">'triage + draft'</span>,<br>
-            &nbsp;&nbsp;<span class="k">reports</span>: <span class="s">'PDF · Word'</span>,<br>
-            &nbsp;&nbsp;<span class="k">sheets</span>: <span class="s">'.xlsx + formulas'</span>,<br>
-            &nbsp;&nbsp;<span class="k">alerts</span>: <span class="s">'Telegram'</span><br>}</div>
-        </section>
-        <section class="login-right">
-          <form class="login-card" id="loginForm" novalidate>
-            <h2>تسجيل دخول الأدمن</h2>
-            <p class="sub">${demo ? 'الوضع التجريبي: المستخدم <b>admin</b> · كلمة المرور <b>demo</b>' : 'أدخل بيانات الدخول المعرّفة في n8n'}</p>
-            <div class="stack" style="gap:16px">
-              <div><label class="lbl" for="u">اسم المستخدم</label>
-                <input class="field" id="u" name="username" autocomplete="username" required value="${demo ? 'admin' : ''}"></div>
-              <div><label class="lbl" for="p">كلمة المرور</label>
-                <div class="pw"><input class="field" id="p" name="password" type="password" autocomplete="current-password" required>
-                <button type="button" class="eye" aria-label="إظهار كلمة المرور" id="eye">${ic('eye')}</button></div></div>
-            </div>
-            <div class="form-err" id="loginErr" role="alert"></div>
-            <button class="btn primary block" id="loginBtn" type="submit">دخول إلى اللوحة ${ic('arrow')}</button>
-            <div class="secure-line">${ic('shield')} لا أسرار مخزنة في الموقع · الجلسة تنتهي بإغلاق المتصفح</div>
-          </form>
-        </section>
-      </main>
-    </div>`;
+    <header class="sky">
+      ${skyTop(`<span class="pill-btn logo"><span class="dot"></span>مركز الوكلاء</span><span class="navgroup"></span>
+        <span class="pill-btn hide-m"><span class="live-dot ${demo ? 'demo' : ''}"></span>${demo ? 'وضع تجريبي' : 'متصل بـ n8n'}</span>
+        <button class="pill-btn" id="openSettings">${ic('gear')} إعدادات الربط</button>`)}
+      <div class="hero-c"><div class="hello">أهلاً! هذا</div><div class="puffy">مركز الوكلاء</div>
+        <p>ثلاثة وكلاء أذكياء للبريد والتقارير والجداول، مربوطون بـ n8n — ولا يُرسل شيء قبل اعتمادك.</p></div>
+    </header>
+    <main class="panel"><div class="panel-in">
+      <div class="login-wrap"><form class="card login-card" id="loginForm" novalidate>
+        <h2>تسجيل دخول الأدمن</h2>
+        <p class="sub">${demo ? 'الوضع التجريبي: المستخدم <b style="color:var(--ink)">admin</b> وكلمة المرور <b style="color:var(--ink)">demo</b>' : 'أدخل بيانات الدخول المعرّفة في n8n'}</p>
+        <div class="stack" style="gap:16px">
+          <div><label class="lbl" for="u">اسم المستخدم</label><input class="field" id="u" name="username" autocomplete="username" required value="${demo ? 'admin' : ''}"></div>
+          <div><label class="lbl" for="p">كلمة المرور</label><div class="pw"><input class="field" id="p" name="password" type="password" autocomplete="current-password" required>
+            <button type="button" class="eye" aria-label="إظهار كلمة المرور" id="eye">${ic('eye')}</button></div></div>
+        </div>
+        <div class="form-err" id="loginErr" role="alert"></div>
+        <button class="btn primary block" id="loginBtn" type="submit">دخول ${ic('arrow')}</button>
+        <div class="secure-line">${ic('shield')} لا أسرار مخزنة في الموقع · الجلسة تنتهي بإغلاق المتصفح</div>
+      </form></div>
+      <div class="feature-row">
+        <div class="card feature"><span class="em-ic" style="width:50px;height:50px;margin:0;border-radius:16px">${ic('mail')}</span><span><b>وكيل البريد</b><span>تصنيف، مسودات، تصعيد لتيليجرام</span></span></div>
+        <div class="card feature"><span class="em-ic" style="width:50px;height:50px;margin:0;border-radius:16px;background:radial-gradient(circle at 35% 30%,#C9D7FF,#5B8CFF 55%,#2B3F9E)">${ic('report')}</span><span><b>وكيل التقارير</b><span>يومي إلى سنوي · PDF وWord</span></span></div>
+        <div class="card feature"><span class="em-ic" style="width:50px;height:50px;margin:0;border-radius:16px;background:radial-gradient(circle at 35% 30%,#C8FFE6,#4BE3A0 55%,#1E6E62)">${ic('sheet')}</span><span><b>وكيل الجداول</b><span>Excel بالدوال الصحيحة</span></span></div>
+      </div>
+    </div></main>`;
     $('#eye').onclick = () => { const p = $('#p'); p.type = p.type === 'password' ? 'text' : 'password'; };
     $('#openSettings').onclick = openSettings;
     (demo ? $('#p') : $('#u')).focus();
@@ -249,114 +264,74 @@
     const meta = PAGES[page]; const sess = session(); const demo = isDemo();
     document.title = meta.title + ' — مركز الوكلاء';
     const NAVT = { hub: 'الرئيسية', email: 'البريد', report: 'التقارير', sheet: 'الجداول' };
-    const nav = ['hub', 'email', 'report', 'sheet'].map((p) => `<a href="#/${p}" ${p === page ? 'aria-current="page"' : ''}>${NAVT[p]}</a>`).join('');
+    const nav = ['hub', 'email', 'report', 'sheet'].map((p) => `<a class="pill-btn" href="#/${p}" ${p === page ? 'aria-current="page"' : ''}>${NAVT[p]}</a>`).join('');
+    const hero = page === 'hub'
+      ? `<div class="hero-c"><div class="hello">مرحباً بك، هذه</div><div class="puffy">وكلاؤك</div>
+          <p>ثلاثة وكلاء مدربون بقواعد صارمة: لا بيانات مختلقة، مخرجات JSON بمخطط ثابت، ولا إرسال قبل اعتمادك.</p></div>`
+      : `<div class="page-hero"><span class="chip-ic">${ic(meta.icon)}</span><div class="puffy sm">${esc(meta.title.replace('وكيل ', ''))}</div><p>${PAGE_DESC[page]}</p></div>`;
     app.innerHTML = `
-    <div class="frame">
-      <header class="bar">
-        <a class="logo-blk" href="#/hub"><b>&lt;/&gt;</b> مركز الوكلاء</a>
-        <nav class="navlinks" aria-label="التنقل">${nav}</nav>
-        <div class="bar-end">
-          <button class="bar-btn hide-m" id="sideSettings" title="إعدادات الربط"><span class="live-dot ${demo ? 'demo' : ''}"></span>${demo ? 'تجريبي' : 'متصل'}</button>
-          <button class="bar-btn purple" id="logoutBtn">خروج ${ic('out')}</button>
-        </div>
-      </header>
+    <header class="sky" style="${page === 'hub' ? '' : 'padding-bottom:60px'}">
+      ${skyTop(`<a class="pill-btn logo" href="#/hub"><span class="dot"></span>مركز الوكلاء</a><span class="navgroup">${nav}</span>
+        <button class="pill-btn hide-m" id="sideSettings"><span class="live-dot ${demo ? 'demo' : ''}"></span>${demo ? 'تجريبي' : 'متصل'}</button>
+        <button class="pill-btn" id="logoutBtn">${ic('out')} خروج</button>`)}
+      ${hero}
+    </header>
+    <main class="panel">
       ${demo ? `<div class="banner">${ic('alert')}<div><b>وضع العرض التجريبي</b> — النتائج أمثلة جاهزة. لتشغيل الوكلاء فعلياً أضف رابط n8n من <a href="javascript:void 0" id="bSet">إعدادات الربط</a>.</div></div>` : ''}
-      ${page === 'hub' ? '' : `<div class="page-head" style="background:${page === 'email' ? 'var(--pink)' : page === 'report' ? 'var(--paper)' : 'var(--lime)'}">
-        <div class="lab"><span class="ic">${ic(meta.icon)}</span>${esc(meta.title)}</div><p>${PAGE_DESC[page]}</p></div>`}
-      <div class="content" id="page"></div>
-      <footer class="foot">
-        <span class="logo-blk"><b>&lt;/&gt;</b> مركز الوكلاء</span>
-        <div class="mid">© ${new Date().getFullYear()} ${esc(sess.company || 'AI Agents Hub')} — مدعوم بـ n8n · ${esc(sess.name)}</div>
-        <div class="end"><span class="sq">${ic('mail')}</span><span class="sq">${ic('report')}</span><span class="sq">${ic('sheet')}</span><span class="sq">${ic('tg')}</span></div>
-      </footer>
-    </div>
+      <div class="panel-in" id="page"></div>
+      <footer class="foot"><span>© ${new Date().getFullYear()} ${esc(sess.company || 'AI Agents Hub')}</span><span>مدعوم بـ n8n · Webhooks · REST APIs</span></footer>
+    </main>
     <nav class="mobile-nav" aria-label="التنقل">${['hub', 'email', 'report', 'sheet'].map((p) => `<a href="#/${p}" ${p === page ? 'aria-current="page"' : ''}>${ic(PAGES[p].icon)}${NAVT[p]}</a>`).join('')}</nav>`;
     $('#logoutBtn').onclick = () => logout(false);
     $('#sideSettings').onclick = openSettings;
     if ($('#bSet')) $('#bSet').onclick = openSettings;
-    const root = $('#page');
-    const body = document.createElement('div'); if (page !== 'hub') body.className = 'page-pad'; root.appendChild(body);
+    const body = document.createElement('div'); $('#page').appendChild(body);
     ({ hub: pageHub, email: pageEmail, report: pageReport, sheet: pageSheet })[page](body);
     window.scrollTo(0, 0);
   }
 
   // ---------- hub ----------
   function pageHub(el) {
-    const sess = session(); const acts = activity();
+    const acts = activity();
     const today = acts.filter((x) => new Date(x.t).toDateString() === new Date().toDateString());
     const cnt = (k) => today.filter((x) => x.agent === k).length;
-    const escN = today.filter((x) => x.status === 'escalated').length;
     const STX = { done: 'مكتمل', escalated: 'مُصعّد لتيليجرام', approval: 'بانتظار الاعتماد', sent: 'أُرسل', error: 'خطأ' };
-    const card = (p, color, desc, pills, unit) => `
-      <a class="agent-card" href="#/${p}" style="--c:${color}">
-        <div class="art"><span class="ic">${ic(PAGES[p].icon)}</span></div>
-        <div class="bd"><h3>${PAGES[p].title.replace('وكيل ', 'وكيل ')}</h3><p>${desc}</p>
-          <div class="pills">${pills.map((x) => '<span class="pill">' + x + '</span>').join('')}</div>
-          <span class="go">فتح الوكيل ${ic('arrow')}<span style="font-weight:400;color:var(--muted)">${cnt(p)} ${unit} اليوم</span></span></div>
+    const EMO = { email: '✉️', report: '📊', sheet: '📗' };
+    const tile = (p, cls, big, title, sub, badge, unit) => `
+      <a class="tile ${cls} ${big ? 'big' : ''}" href="#/${p}">
+        <span class="badge">${badge}</span><span class="count">${cnt(p)} ${unit} اليوم</span>
+        <div class="art">${ART[p]}</div>
+        <div class="lab"><b>${title}</b><span>${sub}</span></div>
       </a>`;
+    const logs = acts.slice(0, 3);
     el.innerHTML = `
-      <section class="hero">
-        <div class="hero-l gridpaper">
-          <span class="tag">أهلاً، ${esc(sess.name)} 👋</span>
-          <h2>لوحة<br>الوكلاء</h2>
-          <p>ثلاثة وكلاء مدربون بقواعد صارمة: لا بيانات مختلقة، مخرجات JSON بمخطط ثابت، ولا إرسال أو كتابة نهائية قبل اعتمادك.</p>
-          <div class="actions"><a class="btn primary" href="#/email">ابدأ بالبريد ${ic('arrow')}</a><a class="btn" href="#/report">بناء تقرير ${ic('report')}</a></div>
-        </div>
-        <div class="hero-r">
-          <div class="stack-card"><div class="back"></div>
-            <div class="front"><h4><span>نشاط اليوم</span><span class="live-dot ${isDemo() ? 'demo' : ''}"></span></h4>
-              <div class="mini-stats">
-                <div><b>${cnt('email')}</b>رسائل حُللت</div><div><b>${cnt('report')}</b>تقارير</div>
-                <div style="border-bottom:0"><b>${cnt('sheet')}</b>ملفات Excel</div><div style="border-bottom:0"><b>${escN}</b>تصعيدات</div>
-              </div></div>
-            <div class="code-card" id="connCard"><span class="c">&gt;</span> const <span class="k">hub</span> = {<br>
-              &nbsp;&nbsp;<span class="k">webhook</span>: <span class="s">'${isDemo() ? 'demo' : 'n8n'}'</span>,<br>
-              &nbsp;&nbsp;<span class="k">status</span>: <span class="s" id="connS">'${isDemo() ? 'demo' : 'checking…'}'</span>,<br>
-              &nbsp;&nbsp;<span class="k">approval</span>: <span class="s">true</span><br>}</div>
-          </div>
-        </div>
-      </section>
-      <section class="strip">
-        <div class="strip-lab">الأدوات ${ic('arrow')}</div>
-        <div class="strip-items">
-          <div>${ic('mail')}Gmail</div><div>${ic('tg')}Telegram</div><div>${ic('spark')}OpenAI</div>
-          <div>${ic('sheet')}Excel</div><div>${ic('report')}PDF · Word</div><div>${ic('shield')}JSON Schema</div>
-        </div>
-      </section>
-      <section class="bento">
-        <div class="bento-main">
-          <h3 class="sec-title">الوكلاء الثلاثة</h3>
-          <div class="agent-cards">
-            ${card('email', 'var(--pink)', 'يصنّف ويستخرج الالتزامات ويكتب مسودة رد. المعقد يُصعّد لتيليجرام.', ['عاجل', 'متابعة', 'احتيال'], 'رسالة')}
-            ${card('report', 'var(--purple)', 'تقارير تنفيذية بملخص ومؤشرات وانحرافات ومخاطر وتوصيات.', ['يومي', 'شهري', 'سنوي'], 'تقرير')}
-            ${card('sheet', 'var(--lime)', 'ملف Excel بالدوال المناسبة للمدخل، ألوان، تحقق، وفحص أخطاء.', ['XLOOKUP', 'SUMIFS', '.xlsx'], 'ملف')}
-          </div>
-        </div>
-        <div class="bento-side">
-          <h3 class="sec-title">قواعد الحوكمة</h3>
-          <div class="rule-cards">
-            <div class="rule-card"><b>لا اختلاق</b>كل حقل ناقص يُعلَّم بـ <code>[MISSING_DATA]</code></div>
-            <div class="rule-card"><b>خصوصية</b>أدوار بدلاً من أسماء الموظفين والسجلات الحساسة</div>
-            <div class="rule-card"><b>اعتماد بشري</b>أي إرسال أو كتابة نهائية يتوقف عند <code>requires_approval</code></div>
-          </div>
-        </div>
-      </section>
-      <section class="bottom">
-        <div class="bottom-lab">آخر النشاطات ${ic('arrow')}</div>
-        <div class="timeline">
-          ${acts.length ? `<ul class="tl">${acts.slice(0, 5).map((x) => `<li><div class="t1">${esc(x.title)}<span>${ago(x.t)}</span></div><div class="t2">${esc(PAGES[x.agent].title)} · ${STX[x.status] || ''}</div></li>`).join('')}</ul>
-            <button class="btn sm" id="clrAct">مسح السجل</button>`
-            : `<ul class="tl"><li><div class="t1">لا توجد نشاطات بعد</div><div class="t2">كل عملية يُنجزها وكيل تظهر هنا مع حالتها.</div></li><li><div class="t1">جرّب: حلّل رسالة بريد</div><div class="t2">من صفحة وكيل البريد ← جلب غير المقروء</div></li></ul>`}
-        </div>
-        <div class="cta gridpurple">
-          <h3>اعتمد<br>قبل أن<br>يُرسل.</h3>
-          <a class="btn" href="#/email" style="align-self:flex-start;position:relative;z-index:1">راجع المسودات ${ic('arrow')}</a>
-          <div class="burst"></div>
-        </div>
-      </section>`;
+      <div class="sec-row"><h3 class="sec-title">وكلاؤنا</h3><span class="spacer"></span><span class="status-pill"><span class="live-dot ${isDemo() ? 'demo' : ''}"></span><span id="connS">${isDemo() ? 'وضع تجريبي' : 'جارٍ الفحص…'}</span></span></div>
+      <div class="bento">
+        ${tile('email', 't-email', true, 'وكيل البريد', 'يصنّف ويستخرج المهام ويصيغ الرد — والمعقد يُصعّد لتيليجرام', '✉️ Gmail', 'رسالة')}
+        ${tile('report', 't-report', false, 'وكيل التقارير', 'يومي · أسبوعي · شهري · سنوي — PDF وWord', '📊 تقارير', 'تقرير')}
+        ${tile('sheet', 't-sheet', false, 'وكيل الجداول', 'Excel بالدوال المناسبة للمدخل وفحص الأخطاء', '📗 Excel', 'ملف')}
+      </div>
+      <div class="statement">
+        <span class="float-l">${ART.bot}</span><span class="float-r">${ART.plane}</span>
+        <h3>نبني وكلاء <span class="em">🤖</span> يشتغلون عنك بالليل والنهار <span class="em">🌙</span><br>وأنت تعتمد بضغطة <span class="em">✅</span></h3>
+        <a class="btn light" href="#/email">ابدأ بالبريد ${ic('arrow')}</a>
+      </div>
+      <div class="sec-row"><h3 class="sec-title">سجل النشاط</h3><span class="spacer"></span>${acts.length ? '<button class="btn sm" id="clrAct">مسح السجل</button>' : ''}</div>
+      <div class="logbook">
+        ${logs.length ? logs.map((x) => `<div class="log tag-${x.agent}"><div class="top">${EMO[x.agent]}</div><div class="bd"><b>${esc(x.title)}</b><small>${esc(PAGES[x.agent].title)} · ${STX[x.status] || ''} · ${ago(x.t)}</small></div></div>`).join('')
+          : `<div class="log empty-log"><div class="top">✨</div><div class="bd"><b>لا توجد نشاطات بعد</b><small>كل عملية يُنجزها وكيل تظهر هنا</small></div></div>
+             <div class="log tag-email"><div class="top">✉️</div><div class="bd"><b>جرّب: حلّل رسالة بريد</b><small>وكيل البريد ← جلب غير المقروء</small></div></div>
+             <div class="log tag-sheet"><div class="top">📗</div><div class="bd"><b>جرّب: صمّم ملف فواتير</b><small>وكيل الجداول ← تصميم الملف</small></div></div>`}
+      </div>
+      <div class="rules-row">
+        <div class="rule"><b>لا اختلاق</b><span>كل حقل ناقص يُعلَّم بـ <code>[MISSING_DATA]</code></span></div>
+        <div class="rule"><b>خصوصية</b><span>أدوار بدلاً من أسماء الموظفين</span></div>
+        <div class="rule"><b>JSON صارم</b><span>مخطط ثابت + مسودة للمراجعة</span></div>
+        <div class="rule"><b>اعتماد بشري</b><span>لا إرسال قبل <code>requires_approval</code></span></div>
+      </div>`;
     if ($('#clrAct')) $('#clrAct').onclick = () => { storage.del(LS_ACT); pageHub(el); };
-    if (!isDemo()) api('ping', {}, 15000).then((r) => { const n = $('#connS'); if (n) n.textContent = "'online · " + (r.model || '') + "'"; })
-      .catch(() => { const n = $('#connS'); if (n) n.textContent = "'offline'"; });
+    if (!isDemo()) api('ping', {}, 15000).then((r) => { const n = $('#connS'); if (n) n.textContent = 'متصل · ' + (r.model || ''); })
+      .catch(() => { const n = $('#connS'); if (n) n.textContent = 'غير متصل'; });
   }
 
   // ---------- EMAIL ----------
@@ -369,7 +344,7 @@
     el.innerHTML = `
     <div class="ws email">
       <div class="card">
-        <div class="card-h" style="background:var(--lime)">${ic('inbox')}<h3>صندوق الوارد</h3><span class="spacer"></span>
+        <div class="card-h">${ic('inbox')}<h3>صندوق الوارد</h3><span class="spacer"></span>
           <button class="btn sm" id="fetchBtn">${ic('refresh')} جلب غير المقروء</button></div>
         <div class="inbox" id="inbox"><div class="empty"><div class="em-ic">${ic('inbox')}</div><h4>لم يتم الجلب بعد</h4><div>اجلب الرسائل غير المقروءة من Gmail، أو الصق رسالة يدوياً.</div></div></div>
         <div style="padding:12px 16px;border-top:1px solid var(--line-2)"><button class="btn sm block" id="manualBtn">${ic('plus')} رسالة يدوية</button></div>
