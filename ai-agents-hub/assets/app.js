@@ -151,43 +151,45 @@
     const demo = isDemo();
     document.title = 'تسجيل الدخول — مركز الوكلاء';
     app.innerHTML = `
-    <main class="login">
-      <section class="login-side">
-        <div class="brandmark"><span class="logo">AI</span><span>مركز الوكلاء<small>AI Agents Hub</small></span></div>
-        <div>
-          <span class="eyebrow"><i></i>منصة وكلاء مؤسسية · n8n</span>
-          <h1>فريق تنفيذي ذكي <em>يعمل لإدارتك</em> على مدار الساعة</h1>
+    <div class="login-frame">
+      <header class="bar">
+        <a class="logo-blk" href="#/login"><b>&lt;/&gt;</b> مركز الوكلاء</a>
+        <nav class="navlinks" aria-hidden="true"><span>البريد</span><span>التقارير</span><span>الجداول</span><span>تيليجرام</span></nav>
+        <div class="bar-end"><button class="bar-btn purple" id="openSettings">${ic('gear')} إعدادات الربط</button></div>
+      </header>
+      <main class="login">
+        <section class="login-left gridpaper">
+          <span class="tag">AI AGENTS HUB · n8n</span>
+          <h1>ثلاثة وكلاء<br>يعملون لإدارتك</h1>
           <p class="lead">بريد يُفرز ويُصاغ، تقارير تنفيذية جاهزة للطباعة، وملفات Excel بالدوال الصحيحة — مع اعتماد بشري قبل أي إجراء خارجي.</p>
-          <div class="console" aria-hidden="true">
-            <div class="console-h"><span class="dots"><i></i><i></i><i></i></span><b>سجل الوكلاء</b><span style="margin-inline-start:auto">مباشر</span></div>
-            <div class="console-row"><span class="ag" style="--c:var(--c-email)">${ic('mail')}</span><span class="tx"><b>وكيل البريد</b> صنّف 12 رسالة · صعّد حالة احتيال</span><span class="chip bad">تيليجرام</span></div>
-            <div class="console-row"><span class="ag" style="--c:var(--c-report)">${ic('report')}</span><span class="tx"><b>وكيل التقارير</b> أنهى التقرير الشهري · 6 مؤشرات</span><span class="chip warn">بانتظار الاعتماد</span></div>
-            <div class="console-row"><span class="ag" style="--c:var(--c-sheet)">${ic('sheet')}</span><span class="tx"><b>وكيل الجداول</b> بنى ملف الفواتير · 0 أخطاء صيغ</span><span class="chip ok">جاهز</span></div>
+          <div class="actions">
+            <span class="status-pill ${demo ? 'demo' : ''}"><i></i>${demo ? 'وضع تجريبي' : 'متصل بـ n8n'}</span>
+            <span class="status-pill"><i style="background:var(--purple)"></i>HUMAN-IN-THE-LOOP</span>
           </div>
-        </div>
-        <div class="meta"><span>Webhooks · REST APIs</span><span>JSON Schema صارم</span><span>Human-in-the-Loop</span></div>
-      </section>
-      <section class="login-main">
-        <form class="login-card" id="loginForm" novalidate>
-          <h2>تسجيل الدخول</h2>
-          <p class="sub">${demo ? 'الوضع التجريبي — المستخدم <b style="color:var(--ink)">admin</b> وكلمة المرور <b style="color:var(--ink)">demo</b>' : 'لوحة الأدمن — أدخل بيانات الدخول المعرّفة في n8n'}</p>
-          <div class="stack">
-            <div><label class="lbl" for="u">اسم المستخدم</label>
-              <input class="field" id="u" name="username" autocomplete="username" required value="${demo ? 'admin' : ''}"></div>
-            <div><label class="lbl" for="p">كلمة المرور</label>
-              <div class="pw"><input class="field" id="p" name="password" type="password" autocomplete="current-password" required>
-              <button type="button" class="eye" aria-label="إظهار كلمة المرور" id="eye">${ic('eye')}</button></div></div>
-          </div>
-          <div class="form-err" id="loginErr" role="alert"></div>
-          <button class="btn primary block" id="loginBtn" type="submit">دخول إلى اللوحة</button>
-          <div class="foot-note">
-            ${demo ? '<span class="status-pill demo"><i></i>وضع تجريبي</span>' : '<span class="status-pill live"><i></i>متصل بـ n8n</span>'}
-            <button type="button" class="btn ghost sm" id="openSettings">${ic('gear')} إعدادات الربط</button>
-          </div>
-          <div class="secure-line">${ic('shield')} الجلسة تنتهي بإغلاق المتصفح · لا أسرار مخزنة في الموقع</div>
-        </form>
-      </section>
-    </main>`;
+          <div class="code-card"><span class="c">&gt;</span> const <span class="k">agents</span> = {<br>
+            &nbsp;&nbsp;<span class="k">email</span>: <span class="s">'triage + draft'</span>,<br>
+            &nbsp;&nbsp;<span class="k">reports</span>: <span class="s">'PDF · Word'</span>,<br>
+            &nbsp;&nbsp;<span class="k">sheets</span>: <span class="s">'.xlsx + formulas'</span>,<br>
+            &nbsp;&nbsp;<span class="k">alerts</span>: <span class="s">'Telegram'</span><br>}</div>
+        </section>
+        <section class="login-right">
+          <form class="login-card" id="loginForm" novalidate>
+            <h2>تسجيل دخول الأدمن</h2>
+            <p class="sub">${demo ? 'الوضع التجريبي: المستخدم <b>admin</b> · كلمة المرور <b>demo</b>' : 'أدخل بيانات الدخول المعرّفة في n8n'}</p>
+            <div class="stack" style="gap:16px">
+              <div><label class="lbl" for="u">اسم المستخدم</label>
+                <input class="field" id="u" name="username" autocomplete="username" required value="${demo ? 'admin' : ''}"></div>
+              <div><label class="lbl" for="p">كلمة المرور</label>
+                <div class="pw"><input class="field" id="p" name="password" type="password" autocomplete="current-password" required>
+                <button type="button" class="eye" aria-label="إظهار كلمة المرور" id="eye">${ic('eye')}</button></div></div>
+            </div>
+            <div class="form-err" id="loginErr" role="alert"></div>
+            <button class="btn primary block" id="loginBtn" type="submit">دخول إلى اللوحة ${ic('arrow')}</button>
+            <div class="secure-line">${ic('shield')} لا أسرار مخزنة في الموقع · الجلسة تنتهي بإغلاق المتصفح</div>
+          </form>
+        </section>
+      </main>
+    </div>`;
     $('#eye').onclick = () => { const p = $('#p'); p.type = p.type === 'password' ? 'text' : 'password'; };
     $('#openSettings').onclick = openSettings;
     (demo ? $('#p') : $('#u')).focus();
@@ -238,92 +240,123 @@
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && layer.innerHTML) layer.innerHTML = ''; });
 
   // ---------- shell ----------
+  const PAGE_DESC = {
+    email: 'يقرأ Gmail، يصنّف الرسائل، يستخرج المهام والمواعيد، ويصيغ رداً ينتظر اعتمادك. الحالات المعقدة تُصعّد لجروب التيليجرام.',
+    report: 'تقارير يومية وأسبوعية وشهرية وسنوية بمعايير الشركات الكبرى — تُصدَّر PDF وWord بتنسيق طباعي.',
+    sheet: 'يصمم ملف Excel أو Google Sheets بالدوال المناسبة لنوع المدخل، مع الألوان والتحقق وفحص الأخطاء.',
+  };
   function renderShell(page) {
     const meta = PAGES[page]; const sess = session(); const demo = isDemo();
     document.title = meta.title + ' — مركز الوكلاء';
-    const nav = (p) => `<a href="#/${p}" ${p === page ? 'aria-current="page"' : ''}>${ic(PAGES[p].icon)}<span>${p === 'hub' ? 'الرئيسية' : PAGES[p].title.replace('وكيل ', '')}</span>${PAGES[p].color ? `<i class="dot" style="background:${PAGES[p].color}"></i>` : ''}</a>`;
+    const NAVT = { hub: 'الرئيسية', email: 'البريد', report: 'التقارير', sheet: 'الجداول' };
+    const nav = ['hub', 'email', 'report', 'sheet'].map((p) => `<a href="#/${p}" ${p === page ? 'aria-current="page"' : ''}>${NAVT[p]}</a>`).join('');
     app.innerHTML = `
-    <div class="shell">
-      <aside class="side">
-        <div class="brandmark"><span class="logo">AI</span><span>مركز الوكلاء<small>${esc(sess.company || 'AI Agents Hub')}</small></span></div>
-        <nav class="nav" aria-label="التنقل">${nav('hub')}<div class="side-label">الوكلاء</div>${nav('email')}${nav('report')}${nav('sheet')}</nav>
-        <div class="side-card"><b><i style="${demo ? 'background:var(--warn)' : ''}"></i>${demo ? 'وضع تجريبي' : 'متصل بـ n8n'}</b>تنبيهات الوكلاء الثلاثة تصل لجروب التيليجرام، ولا يُرسل شيء قبل اعتمادك.</div>
-        <div class="side-foot">
-          <button class="side-link" id="sideSettings">${ic('gear')} إعدادات الربط</button>
-          <div class="who"><span class="avatar">${esc((sess.name || 'A')[0].toUpperCase())}</span><div style="flex:1;min-width:0"><div style="font-weight:600">${esc(sess.name)}</div><div style="font-size:12px;color:var(--faint)">مدير النظام</div></div>
-          <button class="btn ghost sm" id="logoutBtn" aria-label="خروج" title="خروج">${ic('out')}</button></div>
+    <div class="frame">
+      <header class="bar">
+        <a class="logo-blk" href="#/hub"><b>&lt;/&gt;</b> مركز الوكلاء</a>
+        <nav class="navlinks" aria-label="التنقل">${nav}</nav>
+        <div class="bar-end">
+          <button class="bar-btn hide-m" id="sideSettings" title="إعدادات الربط"><span class="live-dot ${demo ? 'demo' : ''}"></span>${demo ? 'تجريبي' : 'متصل'}</button>
+          <button class="bar-btn purple" id="logoutBtn">خروج ${ic('out')}</button>
         </div>
-      </aside>
-      <div class="main">
-        <header class="topbar">
-          <div><div class="crumb">${esc(meta.crumb)}</div><h1>${esc(meta.title)}</h1></div>
-          <span class="spacer"></span>
-          <span class="clock" id="clock"></span>
-          <span class="status-pill ${demo ? 'demo' : 'live'}"><i></i>${demo ? 'وضع تجريبي' : 'متصل'}</span>
-          <button class="btn ghost sm mob-only" id="topLogout" aria-label="خروج">${ic('out')}</button>
-        </header>
-        <div class="content" id="page"></div>
-      </div>
-      <nav class="mobile-nav" aria-label="التنقل">${['hub', 'email', 'report', 'sheet'].map((p) => `<a href="#/${p}" ${p === page ? 'aria-current="page"' : ''}>${ic(PAGES[p].icon)}${p === 'hub' ? 'الرئيسية' : ({ email: 'البريد', report: 'التقارير', sheet: 'الجداول' })[p]}</a>`).join('')}</nav>
-    </div>`;
-    const tick = () => { const c = $('#clock'); if (!c) return clearInterval(window.__clk); c.textContent = new Date().toLocaleString('ar-SA-u-ca-gregory-nu-latn', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }); };
-    clearInterval(window.__clk); tick(); window.__clk = setInterval(tick, 30000);
+      </header>
+      ${demo ? `<div class="banner">${ic('alert')}<div><b>وضع العرض التجريبي</b> — النتائج أمثلة جاهزة. لتشغيل الوكلاء فعلياً أضف رابط n8n من <a href="javascript:void 0" id="bSet">إعدادات الربط</a>.</div></div>` : ''}
+      ${page === 'hub' ? '' : `<div class="page-head" style="background:${page === 'email' ? 'var(--pink)' : page === 'report' ? 'var(--paper)' : 'var(--lime)'}">
+        <div class="lab"><span class="ic">${ic(meta.icon)}</span>${esc(meta.title)}</div><p>${PAGE_DESC[page]}</p></div>`}
+      <div class="content" id="page"></div>
+      <footer class="foot">
+        <span class="logo-blk"><b>&lt;/&gt;</b> مركز الوكلاء</span>
+        <div class="mid">© ${new Date().getFullYear()} ${esc(sess.company || 'AI Agents Hub')} — مدعوم بـ n8n · ${esc(sess.name)}</div>
+        <div class="end"><span class="sq">${ic('mail')}</span><span class="sq">${ic('report')}</span><span class="sq">${ic('sheet')}</span><span class="sq">${ic('tg')}</span></div>
+      </footer>
+    </div>
+    <nav class="mobile-nav" aria-label="التنقل">${['hub', 'email', 'report', 'sheet'].map((p) => `<a href="#/${p}" ${p === page ? 'aria-current="page"' : ''}>${ic(PAGES[p].icon)}${NAVT[p]}</a>`).join('')}</nav>`;
     $('#logoutBtn').onclick = () => logout(false);
-    $('#topLogout').onclick = () => logout(false);
     $('#sideSettings').onclick = openSettings;
-    const root = $('#page');
-    if (demo) root.insertAdjacentHTML('afterbegin', `<div class="banner demo">${ic('alert')}<div><b>وضع العرض التجريبي.</b> النتائج أمثلة جاهزة توضح عمل الوكلاء. لتشغيلهم فعلياً أضف رابط n8n من <a href="javascript:void 0" id="bSet">إعدادات الربط</a>.</div></div>`);
     if ($('#bSet')) $('#bSet').onclick = openSettings;
-    const body = document.createElement('div'); root.appendChild(body);
+    const root = $('#page');
+    const body = document.createElement('div'); if (page !== 'hub') body.className = 'page-pad'; root.appendChild(body);
     ({ hub: pageHub, email: pageEmail, report: pageReport, sheet: pageSheet })[page](body);
     window.scrollTo(0, 0);
   }
 
   // ---------- hub ----------
   function pageHub(el) {
-    const sess = session(); const h = new Date().getHours(); const acts = activity();
+    const sess = session(); const acts = activity();
     const today = acts.filter((x) => new Date(x.t).toDateString() === new Date().toDateString());
     const cnt = (k) => today.filter((x) => x.agent === k).length;
-    const esc8 = today.filter((x) => x.status === 'escalated').length;
-    const card = (p, desc, items, unit) => `
-      <a class="card agent-card" href="#/${p}" style="--c:${PAGES[p].color}">
-        <div class="top"><span class="ic">${ic(PAGES[p].icon)}</span><span class="state"><i></i>جاهز</span></div>
-        <div><h3>${PAGES[p].title}</h3><p style="margin-top:6px">${desc}</p></div>
-        <ul>${items.map((x) => '<li>' + x + '</li>').join('')}</ul>
-        <span class="go">فتح الوكيل ${ic('arrow')}<span class="n">${cnt(p)} ${unit} اليوم</span></span>
+    const escN = today.filter((x) => x.status === 'escalated').length;
+    const STX = { done: 'مكتمل', escalated: 'مُصعّد لتيليجرام', approval: 'بانتظار الاعتماد', sent: 'أُرسل', error: 'خطأ' };
+    const card = (p, color, desc, pills, unit) => `
+      <a class="agent-card" href="#/${p}" style="--c:${color}">
+        <div class="art"><span class="ic">${ic(PAGES[p].icon)}</span></div>
+        <div class="bd"><h3>${PAGES[p].title.replace('وكيل ', 'وكيل ')}</h3><p>${desc}</p>
+          <div class="pills">${pills.map((x) => '<span class="pill">' + x + '</span>').join('')}</div>
+          <span class="go">فتح الوكيل ${ic('arrow')}<span style="font-weight:400;color:var(--muted)">${cnt(p)} ${unit} اليوم</span></span></div>
       </a>`;
-    const stat = (k, icn, label, v, sub, c) => `<div class="card stat" style="--c:${c}"><div class="k">${ic(icn)}${label}</div><div class="v" ${k ? 'id="' + k + '"' : ''}>${v}</div><div class="s">${sub}</div></div>`;
-    const AG = { email: ['mail', 'var(--c-email)'], report: ['report', 'var(--c-report)'], sheet: ['sheet', 'var(--c-sheet)'] };
-    const STX = { done: ['مكتمل', 'ok'], escalated: ['مُصعّد', 'bad'], approval: ['بانتظار الاعتماد', 'warn'], sent: ['أُرسل', 'ok'], error: ['خطأ', 'bad'] };
     el.innerHTML = `
-      <div class="hub-hello"><div><h2>${h < 12 ? 'صباح الخير' : 'مساء الخير'}، ${esc(sess.name)}</h2><p>هذه نظرة عامة على وكلائك اليوم.</p></div><span class="spacer"></span>
-        <a class="btn primary" href="#/email">${ic('mail')} ابدأ بالبريد</a></div>
-      <div class="stats">
-        ${stat('', 'mail', 'رسائل حُللت اليوم', cnt('email'), 'وكيل البريد', 'var(--c-email)')}
-        ${stat('', 'report', 'تقارير بُنيت', cnt('report'), 'بانتظار الاعتماد', 'var(--c-report)')}
-        ${stat('', 'sheet', 'ملفات صُممت', cnt('sheet'), 'Excel · Google Sheets', 'var(--c-sheet)')}
-        ${stat('stConn', 'tg', 'تصعيدات لتيليجرام', esc8, isDemo() ? 'وضع تجريبي' : 'جارٍ فحص الربط…', 'var(--brand)')}
-      </div>
-      <div class="agent-cards">
-        ${card('email', 'يقرأ البريد، يصنّفه، يستخرج الالتزامات والمواعيد، ويصيغ رداً ينتظر اعتمادك.', ['عاجل · متابعة · معلومة · تجاهل · احتيال', 'يميّز بين طلب قرار وطلب توضيح', 'الحالات المعقدة تُصعّد لجروب التيليجرام'], 'رسالة')}
-        ${card('report', 'يبني تقارير تنفيذية بمعايير الشركات الكبرى من بياناتك الخام.', ['يومي · أسبوعي · شهري · ربع سنوي · سنوي', 'ملخص تنفيذي، مؤشرات، انحرافات، مخاطر، توصيات', 'تصدير PDF وWord بتنسيق طباعي'], 'تقرير')}
-        ${card('sheet', 'يصمم ملف Excel أو Google Sheets كاملاً بالدوال المناسبة لنوع المدخل.', ['XLOOKUP · SUMIFS · COUNTIFS · IFERROR …', 'ألوان، تجميد، تصفية، تنسيق شرطي، تحقق إدخال', 'فاحص صيغ + ورقة فحوص + تحميل .xlsx'], 'ملف')}
-      </div>
-      <div class="hub-row">
-        <div class="card"><div class="card-h">${ic('refresh')}<h3>آخر النشاطات</h3><span class="spacer"></span>${acts.length ? '<button class="btn ghost sm" id="clrAct">مسح</button>' : ''}</div>
-          ${acts.length ? `<ul class="feed">${acts.slice(0, 7).map((x) => `<li><span class="ag" style="--c:${AG[x.agent][1]}">${ic(AG[x.agent][0])}</span><span class="tx"><div>${esc(x.title)}</div><small>${esc(PAGES[x.agent].title)}</small></span><span class="chip ${(STX[x.status] || STX.done)[1]}">${(STX[x.status] || STX.done)[0]}</span><time>${ago(x.t)}</time></li>`).join('')}</ul>`
-            : `<div class="empty" style="padding:40px 20px"><div class="em-ic">${ic('spark')}</div><h4>لا توجد نشاطات بعد</h4><div>كل عملية يُنجزها وكيل تظهر هنا مع حالتها.</div></div>`}</div>
-        <div class="card rules"><div class="card-h">${ic('shield')}<h3>قواعد الحوكمة</h3></div>
-          <div class="card-b"><ol>
-            <li><span>لا أرقام مختلقة: كل حقل ناقص يُعلَّم بـ <b class="miss">[MISSING_DATA]</b></span></li>
-            <li><span>خصوصية البيانات: أدوار بدلاً من أسماء الموظفين والسجلات الحساسة</span></li>
-            <li><span>مخرجان دائماً: JSON بمخطط صارم + مسودة قابلة للمراجعة</span></li>
-            <li><span>أي إرسال أو اعتماد مالي أو كتابة نهائية يتوقف عند <code>requires_approval</code></span></li>
-          </ol></div></div>
-      </div>`;
+      <section class="hero">
+        <div class="hero-l gridpaper">
+          <span class="tag">أهلاً، ${esc(sess.name)} 👋</span>
+          <h2>لوحة<br>الوكلاء</h2>
+          <p>ثلاثة وكلاء مدربون بقواعد صارمة: لا بيانات مختلقة، مخرجات JSON بمخطط ثابت، ولا إرسال أو كتابة نهائية قبل اعتمادك.</p>
+          <div class="actions"><a class="btn primary" href="#/email">ابدأ بالبريد ${ic('arrow')}</a><a class="btn" href="#/report">بناء تقرير ${ic('report')}</a></div>
+        </div>
+        <div class="hero-r">
+          <div class="stack-card"><div class="back"></div>
+            <div class="front"><h4><span>نشاط اليوم</span><span class="live-dot ${isDemo() ? 'demo' : ''}"></span></h4>
+              <div class="mini-stats">
+                <div><b>${cnt('email')}</b>رسائل حُللت</div><div><b>${cnt('report')}</b>تقارير</div>
+                <div style="border-bottom:0"><b>${cnt('sheet')}</b>ملفات Excel</div><div style="border-bottom:0"><b>${escN}</b>تصعيدات</div>
+              </div></div>
+            <div class="code-card" id="connCard"><span class="c">&gt;</span> const <span class="k">hub</span> = {<br>
+              &nbsp;&nbsp;<span class="k">webhook</span>: <span class="s">'${isDemo() ? 'demo' : 'n8n'}'</span>,<br>
+              &nbsp;&nbsp;<span class="k">status</span>: <span class="s" id="connS">'${isDemo() ? 'demo' : 'checking…'}'</span>,<br>
+              &nbsp;&nbsp;<span class="k">approval</span>: <span class="s">true</span><br>}</div>
+          </div>
+        </div>
+      </section>
+      <section class="strip">
+        <div class="strip-lab">الأدوات ${ic('arrow')}</div>
+        <div class="strip-items">
+          <div>${ic('mail')}Gmail</div><div>${ic('tg')}Telegram</div><div>${ic('spark')}OpenAI</div>
+          <div>${ic('sheet')}Excel</div><div>${ic('report')}PDF · Word</div><div>${ic('shield')}JSON Schema</div>
+        </div>
+      </section>
+      <section class="bento">
+        <div class="bento-main">
+          <h3 class="sec-title">الوكلاء الثلاثة</h3>
+          <div class="agent-cards">
+            ${card('email', 'var(--pink)', 'يصنّف ويستخرج الالتزامات ويكتب مسودة رد. المعقد يُصعّد لتيليجرام.', ['عاجل', 'متابعة', 'احتيال'], 'رسالة')}
+            ${card('report', 'var(--purple)', 'تقارير تنفيذية بملخص ومؤشرات وانحرافات ومخاطر وتوصيات.', ['يومي', 'شهري', 'سنوي'], 'تقرير')}
+            ${card('sheet', 'var(--lime)', 'ملف Excel بالدوال المناسبة للمدخل، ألوان، تحقق، وفحص أخطاء.', ['XLOOKUP', 'SUMIFS', '.xlsx'], 'ملف')}
+          </div>
+        </div>
+        <div class="bento-side">
+          <h3 class="sec-title">قواعد الحوكمة</h3>
+          <div class="rule-cards">
+            <div class="rule-card"><b>لا اختلاق</b>كل حقل ناقص يُعلَّم بـ <code>[MISSING_DATA]</code></div>
+            <div class="rule-card"><b>خصوصية</b>أدوار بدلاً من أسماء الموظفين والسجلات الحساسة</div>
+            <div class="rule-card"><b>اعتماد بشري</b>أي إرسال أو كتابة نهائية يتوقف عند <code>requires_approval</code></div>
+          </div>
+        </div>
+      </section>
+      <section class="bottom">
+        <div class="bottom-lab">آخر النشاطات ${ic('arrow')}</div>
+        <div class="timeline">
+          ${acts.length ? `<ul class="tl">${acts.slice(0, 5).map((x) => `<li><div class="t1">${esc(x.title)}<span>${ago(x.t)}</span></div><div class="t2">${esc(PAGES[x.agent].title)} · ${STX[x.status] || ''}</div></li>`).join('')}</ul>
+            <button class="btn sm" id="clrAct">مسح السجل</button>`
+            : `<ul class="tl"><li><div class="t1">لا توجد نشاطات بعد</div><div class="t2">كل عملية يُنجزها وكيل تظهر هنا مع حالتها.</div></li><li><div class="t1">جرّب: حلّل رسالة بريد</div><div class="t2">من صفحة وكيل البريد ← جلب غير المقروء</div></li></ul>`}
+        </div>
+        <div class="cta gridpurple">
+          <h3>اعتمد<br>قبل أن<br>يُرسل.</h3>
+          <a class="btn" href="#/email" style="align-self:flex-start;position:relative;z-index:1">راجع المسودات ${ic('arrow')}</a>
+          <div class="burst"></div>
+        </div>
+      </section>`;
     if ($('#clrAct')) $('#clrAct').onclick = () => { storage.del(LS_ACT); pageHub(el); };
-    if (!isDemo()) api('ping', {}, 15000).then((r) => { const n = $('#stConn'); if (n) n.nextElementSibling.innerHTML = '<span style="color:var(--ok)">متصل ✓</span> · ' + esc(r.model || ''); })
-      .catch(() => { const n = $('#stConn'); if (n) n.nextElementSibling.innerHTML = '<span style="color:var(--bad)">غير متصل</span>'; });
+    if (!isDemo()) api('ping', {}, 15000).then((r) => { const n = $('#connS'); if (n) n.textContent = "'online · " + (r.model || '') + "'"; })
+      .catch(() => { const n = $('#connS'); if (n) n.textContent = "'offline'"; });
   }
 
   // ---------- EMAIL ----------
@@ -336,7 +369,7 @@
     el.innerHTML = `
     <div class="ws email">
       <div class="card">
-        <div class="card-h">${ic('inbox')}<h3>صندوق الوارد</h3><span class="spacer"></span>
+        <div class="card-h" style="background:var(--lime)">${ic('inbox')}<h3>صندوق الوارد</h3><span class="spacer"></span>
           <button class="btn sm" id="fetchBtn">${ic('refresh')} جلب غير المقروء</button></div>
         <div class="inbox" id="inbox"><div class="empty"><div class="em-ic">${ic('inbox')}</div><h4>لم يتم الجلب بعد</h4><div>اجلب الرسائل غير المقروءة من Gmail، أو الصق رسالة يدوياً.</div></div></div>
         <div style="padding:12px 16px;border-top:1px solid var(--line-2)"><button class="btn sm block" id="manualBtn">${ic('plus')} رسالة يدوية</button></div>
