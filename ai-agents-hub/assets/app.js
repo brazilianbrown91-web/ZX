@@ -29,6 +29,13 @@
   const settings = () => Object.assign({ webhook: DEFAULT_WEBHOOK }, storage.get(LS_SETTINGS) || {});
   const session = () => storage.get(SS_SESSION, sessionStorage);
   const isDemo = () => !settings().webhook;
+  const LS_ACT = 'aihub.activity.v1';
+  const activity = () => storage.get(LS_ACT) || [];
+  function logAct(agent, title, status) {
+    const a = activity(); a.unshift({ agent, title: String(title || '').slice(0, 120), status, t: Date.now() });
+    storage.set(LS_ACT, a.slice(0, 40));
+  }
+  const ago = (t) => { const m = Math.round((Date.now() - t) / 60000); return m < 1 ? 'الآن' : m < 60 ? 'قبل ' + m + ' د' : m < 1440 ? 'قبل ' + Math.round(m / 60) + ' س' : new Date(t).toLocaleDateString('ar-SA-u-ca-gregory-nu-latn'); };
 
   const ICON = {
     mail: '<path d="M3 6.5A1.5 1.5 0 0 1 4.5 5h15A1.5 1.5 0 0 1 21 6.5v11a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5z"/><path d="m3.5 6 8.5 7 8.5-7"/>',
@@ -146,22 +153,24 @@
     app.innerHTML = `
     <main class="login">
       <section class="login-side">
-        <div class="brandmark"><span class="logo">AI</span> مركز الوكلاء</div>
+        <div class="brandmark"><span class="logo">AI</span><span>مركز الوكلاء<small>AI Agents Hub</small></span></div>
         <div>
-          <h1>ثلاثة وكلاء أذكياء يعملون لإدارتك على مدار الساعة</h1>
-          <p>بريد يُفرز ويُصاغ، تقارير تنفيذية جاهزة للطباعة، وملفات Excel منسقة بالدوال الصحيحة — مع اعتماد بشري قبل أي إجراء خارجي.</p>
-          <div class="agents-mini">
-            <div>${ic('mail')}<span><b>وكيل البريد</b> — تصنيف، استخراج مهام، مسودات، تصعيد لتيليجرام</span></div>
-            <div>${ic('report')}<span><b>وكيل التقارير</b> — يومي، أسبوعي، شهري، سنوي بصيغة PDF وWord</span></div>
-            <div>${ic('sheet')}<span><b>وكيل الجداول</b> — هيكل، دوال، ألوان، تحقق من الأخطاء</span></div>
+          <span class="eyebrow"><i></i>منصة وكلاء مؤسسية · n8n</span>
+          <h1>فريق تنفيذي ذكي <em>يعمل لإدارتك</em> على مدار الساعة</h1>
+          <p class="lead">بريد يُفرز ويُصاغ، تقارير تنفيذية جاهزة للطباعة، وملفات Excel بالدوال الصحيحة — مع اعتماد بشري قبل أي إجراء خارجي.</p>
+          <div class="console" aria-hidden="true">
+            <div class="console-h"><span class="dots"><i></i><i></i><i></i></span><b>سجل الوكلاء</b><span style="margin-inline-start:auto">مباشر</span></div>
+            <div class="console-row"><span class="ag" style="--c:var(--c-email)">${ic('mail')}</span><span class="tx"><b>وكيل البريد</b> صنّف 12 رسالة · صعّد حالة احتيال</span><span class="chip bad">تيليجرام</span></div>
+            <div class="console-row"><span class="ag" style="--c:var(--c-report)">${ic('report')}</span><span class="tx"><b>وكيل التقارير</b> أنهى التقرير الشهري · 6 مؤشرات</span><span class="chip warn">بانتظار الاعتماد</span></div>
+            <div class="console-row"><span class="ag" style="--c:var(--c-sheet)">${ic('sheet')}</span><span class="tx"><b>وكيل الجداول</b> بنى ملف الفواتير · 0 أخطاء صيغ</span><span class="chip ok">جاهز</span></div>
           </div>
         </div>
-        <small style="color:#8FB0B5">مدعوم بـ n8n · Webhooks · REST APIs</small>
+        <div class="meta"><span>Webhooks · REST APIs</span><span>JSON Schema صارم</span><span>Human-in-the-Loop</span></div>
       </section>
       <section class="login-main">
         <form class="login-card" id="loginForm" novalidate>
-          <h2>تسجيل دخول الأدمن</h2>
-          <p class="sub">${demo ? 'الوضع التجريبي: <b>admin</b> / <b>demo</b>' : 'أدخل بيانات الدخول المعرّفة في n8n'}</p>
+          <h2>تسجيل الدخول</h2>
+          <p class="sub">${demo ? 'الوضع التجريبي — المستخدم <b style="color:var(--ink)">admin</b> وكلمة المرور <b style="color:var(--ink)">demo</b>' : 'لوحة الأدمن — أدخل بيانات الدخول المعرّفة في n8n'}</p>
           <div class="stack">
             <div><label class="lbl" for="u">اسم المستخدم</label>
               <input class="field" id="u" name="username" autocomplete="username" required value="${demo ? 'admin' : ''}"></div>
@@ -170,11 +179,12 @@
               <button type="button" class="eye" aria-label="إظهار كلمة المرور" id="eye">${ic('eye')}</button></div></div>
           </div>
           <div class="form-err" id="loginErr" role="alert"></div>
-          <button class="btn primary block" id="loginBtn" type="submit">دخول</button>
+          <button class="btn primary block" id="loginBtn" type="submit">دخول إلى اللوحة</button>
           <div class="foot-note">
-            <span>${demo ? '<span class="status-pill demo"><i></i>وضع تجريبي</span>' : '<span class="status-pill live"><i></i>متصل بـ n8n</span>'}</span>
+            ${demo ? '<span class="status-pill demo"><i></i>وضع تجريبي</span>' : '<span class="status-pill live"><i></i>متصل بـ n8n</span>'}
             <button type="button" class="btn ghost sm" id="openSettings">${ic('gear')} إعدادات الربط</button>
           </div>
+          <div class="secure-line">${ic('shield')} الجلسة تنتهي بإغلاق المتصفح · لا أسرار مخزنة في الموقع</div>
         </form>
       </section>
     </main>`;
@@ -235,25 +245,29 @@
     app.innerHTML = `
     <div class="shell">
       <aside class="side">
-        <div class="brandmark"><span class="logo">AI</span> مركز الوكلاء</div>
+        <div class="brandmark"><span class="logo">AI</span><span>مركز الوكلاء<small>${esc(sess.company || 'AI Agents Hub')}</small></span></div>
         <nav class="nav" aria-label="التنقل">${nav('hub')}<div class="side-label">الوكلاء</div>${nav('email')}${nav('report')}${nav('sheet')}</nav>
+        <div class="side-card"><b><i style="${demo ? 'background:var(--warn)' : ''}"></i>${demo ? 'وضع تجريبي' : 'متصل بـ n8n'}</b>تنبيهات الوكلاء الثلاثة تصل لجروب التيليجرام، ولا يُرسل شيء قبل اعتمادك.</div>
         <div class="side-foot">
-          <a href="javascript:void 0" class="nav-a" id="sideSettings" style="display:flex;gap:10px;padding:10px 12px;color:#C9D2DA;text-decoration:none">${ic('gear')} إعدادات الربط</a>
-          <div class="who"><span class="avatar">${esc((sess.name || 'A')[0].toUpperCase())}</span><div style="flex:1;min-width:0"><div style="color:#fff;font-weight:600">${esc(sess.name)}</div><div style="font-size:12px;color:#7F8C98">مدير النظام</div></div>
-          <button class="btn ghost sm" id="logoutBtn" style="color:#C9D2DA" aria-label="خروج" title="خروج">${ic('out')}</button></div>
+          <button class="side-link" id="sideSettings">${ic('gear')} إعدادات الربط</button>
+          <div class="who"><span class="avatar">${esc((sess.name || 'A')[0].toUpperCase())}</span><div style="flex:1;min-width:0"><div style="font-weight:600">${esc(sess.name)}</div><div style="font-size:12px;color:var(--faint)">مدير النظام</div></div>
+          <button class="btn ghost sm" id="logoutBtn" aria-label="خروج" title="خروج">${ic('out')}</button></div>
         </div>
       </aside>
       <div class="main">
         <header class="topbar">
           <div><div class="crumb">${esc(meta.crumb)}</div><h1>${esc(meta.title)}</h1></div>
           <span class="spacer"></span>
-          <span class="status-pill ${demo ? 'demo' : 'live'}"><i></i>${demo ? 'وضع تجريبي' : 'متصل بـ n8n'}</span>
+          <span class="clock" id="clock"></span>
+          <span class="status-pill ${demo ? 'demo' : 'live'}"><i></i>${demo ? 'وضع تجريبي' : 'متصل'}</span>
           <button class="btn ghost sm mob-only" id="topLogout" aria-label="خروج">${ic('out')}</button>
         </header>
         <div class="content" id="page"></div>
       </div>
       <nav class="mobile-nav" aria-label="التنقل">${['hub', 'email', 'report', 'sheet'].map((p) => `<a href="#/${p}" ${p === page ? 'aria-current="page"' : ''}>${ic(PAGES[p].icon)}${p === 'hub' ? 'الرئيسية' : ({ email: 'البريد', report: 'التقارير', sheet: 'الجداول' })[p]}</a>`).join('')}</nav>
     </div>`;
+    const tick = () => { const c = $('#clock'); if (!c) return clearInterval(window.__clk); c.textContent = new Date().toLocaleString('ar-SA-u-ca-gregory-nu-latn', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }); };
+    clearInterval(window.__clk); tick(); window.__clk = setInterval(tick, 30000);
     $('#logoutBtn').onclick = () => logout(false);
     $('#topLogout').onclick = () => logout(false);
     $('#sideSettings').onclick = openSettings;
@@ -267,36 +281,49 @@
 
   // ---------- hub ----------
   function pageHub(el) {
-    const sess = session(); const h = new Date().getHours();
-    const card = (p, desc, items) => `
+    const sess = session(); const h = new Date().getHours(); const acts = activity();
+    const today = acts.filter((x) => new Date(x.t).toDateString() === new Date().toDateString());
+    const cnt = (k) => today.filter((x) => x.agent === k).length;
+    const esc8 = today.filter((x) => x.status === 'escalated').length;
+    const card = (p, desc, items, unit) => `
       <a class="card agent-card" href="#/${p}" style="--c:${PAGES[p].color}">
-        <span class="ic">${ic(PAGES[p].icon)}</span>
-        <h3>${PAGES[p].title}</h3><p>${desc}</p>
+        <div class="top"><span class="ic">${ic(PAGES[p].icon)}</span><span class="state"><i></i>جاهز</span></div>
+        <div><h3>${PAGES[p].title}</h3><p style="margin-top:6px">${desc}</p></div>
         <ul>${items.map((x) => '<li>' + x + '</li>').join('')}</ul>
-        <span class="go">فتح الوكيل ${ic('arrow')}</span>
+        <span class="go">فتح الوكيل ${ic('arrow')}<span class="n">${cnt(p)} ${unit} اليوم</span></span>
       </a>`;
+    const stat = (k, icn, label, v, sub, c) => `<div class="card stat" style="--c:${c}"><div class="k">${ic(icn)}${label}</div><div class="v" ${k ? 'id="' + k + '"' : ''}>${v}</div><div class="s">${sub}</div></div>`;
+    const AG = { email: ['mail', 'var(--c-email)'], report: ['report', 'var(--c-report)'], sheet: ['sheet', 'var(--c-sheet)'] };
+    const STX = { done: ['مكتمل', 'ok'], escalated: ['مُصعّد', 'bad'], approval: ['بانتظار الاعتماد', 'warn'], sent: ['أُرسل', 'ok'], error: ['خطأ', 'bad'] };
     el.innerHTML = `
-      <div class="hub-hello"><h2>${h < 12 ? 'صباح الخير' : 'مساء الخير'}، ${esc(sess.name)}</h2><p>${esc(sess.company || 'اختر الوكيل الذي تريد العمل معه')}</p></div>
-      <div class="agent-cards">
-        ${card('email', 'يقرأ البريد، يصنّفه، يستخرج الالتزامات والمواعيد، ويصيغ رداً دقيقاً ينتظر اعتمادك.', ['عاجل · متابعة · معلومة · تجاهل · احتيال', 'التمييز بين طلب قرار وطلب توضيح', 'الحالات المعقدة تُصعّد لجروب التيليجرام'])}
-        ${card('report', 'يبني تقارير تنفيذية بمعايير الشركات الكبرى من بياناتك الخام.', ['يومي · أسبوعي · شهري · ربع سنوي · سنوي', 'ملخص تنفيذي، مؤشرات، انحرافات، مخاطر، توصيات', 'تصدير PDF وWord بتنسيق طباعي'])}
-        ${card('sheet', 'يصمم ملف Excel أو Google Sheets كاملاً بالدوال المناسبة لنوع المدخل.', ['XLOOKUP · SUMIFS · COUNTIFS · IFERROR …', 'ألوان، تجميد، تصفية، تنسيق شرطي، تحقق إدخال', 'فاحص صيغ + ورقة فحوص + تحميل .xlsx'])}
-      </div>
+      <div class="hub-hello"><div><h2>${h < 12 ? 'صباح الخير' : 'مساء الخير'}، ${esc(sess.name)}</h2><p>هذه نظرة عامة على وكلائك اليوم.</p></div><span class="spacer"></span>
+        <a class="btn primary" href="#/email">${ic('mail')} ابدأ بالبريد</a></div>
       <div class="stats">
-        <div class="card stat"><div class="k">حالة الربط</div><div class="v" id="stConn" style="font-size:16px">${isDemo() ? 'تجريبي' : 'جارٍ الفحص…'}</div></div>
-        <div class="card stat"><div class="k">الوكلاء النشطون</div><div class="v">3</div></div>
-        <div class="card stat"><div class="k">الاعتماد البشري</div><div class="v" style="font-size:16px;color:var(--ok)">إلزامي ✓</div></div>
-        <div class="card stat"><div class="k">تنبيهات التيليجرام</div><div class="v" style="font-size:16px">جروب الوكلاء</div></div>
+        ${stat('', 'mail', 'رسائل حُللت اليوم', cnt('email'), 'وكيل البريد', 'var(--c-email)')}
+        ${stat('', 'report', 'تقارير بُنيت', cnt('report'), 'بانتظار الاعتماد', 'var(--c-report)')}
+        ${stat('', 'sheet', 'ملفات صُممت', cnt('sheet'), 'Excel · Google Sheets', 'var(--c-sheet)')}
+        ${stat('stConn', 'tg', 'تصعيدات لتيليجرام', esc8, isDemo() ? 'وضع تجريبي' : 'جارٍ فحص الربط…', 'var(--brand)')}
       </div>
-      <div class="card rules"><div class="card-h">${ic('shield')}<h3>قواعد الحوكمة المطبقة على الوكلاء الثلاثة</h3></div>
-        <div class="card-b"><ol>
-          <li>لا أرقام أو حقائق مختلقة: كل حقل ناقص يُعلَّم بـ <b class="miss">[MISSING_DATA]</b>.</li>
-          <li>خصوصية البيانات: لا أسماء موظفين ولا سجلات حساسة في المخرجات؛ تُستخدم الأدوار.</li>
-          <li>كل وكيل يعيد مخرجين: JSON منظم مطابق لمخطط صارم + مسودة قابلة للمراجعة.</li>
-          <li>أي إرسال خارجي أو اعتماد مالي أو كتابة نهائية يتوقف عند <code>requires_approval: true</code> حتى يعتمده الأدمن.</li>
-        </ol></div></div>`;
-    if (!isDemo()) api('ping', {}, 15000).then((r) => { $('#stConn') && ($('#stConn').innerHTML = '<span style="color:var(--ok)">متصل ✓</span> <small style="font-size:12px;color:var(--muted)">' + esc(r.model || '') + '</small>'); })
-      .catch((e) => { $('#stConn') && ($('#stConn').innerHTML = '<span style="color:var(--bad)">غير متصل</span>'); });
+      <div class="agent-cards">
+        ${card('email', 'يقرأ البريد، يصنّفه، يستخرج الالتزامات والمواعيد، ويصيغ رداً ينتظر اعتمادك.', ['عاجل · متابعة · معلومة · تجاهل · احتيال', 'يميّز بين طلب قرار وطلب توضيح', 'الحالات المعقدة تُصعّد لجروب التيليجرام'], 'رسالة')}
+        ${card('report', 'يبني تقارير تنفيذية بمعايير الشركات الكبرى من بياناتك الخام.', ['يومي · أسبوعي · شهري · ربع سنوي · سنوي', 'ملخص تنفيذي، مؤشرات، انحرافات، مخاطر، توصيات', 'تصدير PDF وWord بتنسيق طباعي'], 'تقرير')}
+        ${card('sheet', 'يصمم ملف Excel أو Google Sheets كاملاً بالدوال المناسبة لنوع المدخل.', ['XLOOKUP · SUMIFS · COUNTIFS · IFERROR …', 'ألوان، تجميد، تصفية، تنسيق شرطي، تحقق إدخال', 'فاحص صيغ + ورقة فحوص + تحميل .xlsx'], 'ملف')}
+      </div>
+      <div class="hub-row">
+        <div class="card"><div class="card-h">${ic('refresh')}<h3>آخر النشاطات</h3><span class="spacer"></span>${acts.length ? '<button class="btn ghost sm" id="clrAct">مسح</button>' : ''}</div>
+          ${acts.length ? `<ul class="feed">${acts.slice(0, 7).map((x) => `<li><span class="ag" style="--c:${AG[x.agent][1]}">${ic(AG[x.agent][0])}</span><span class="tx"><div>${esc(x.title)}</div><small>${esc(PAGES[x.agent].title)}</small></span><span class="chip ${(STX[x.status] || STX.done)[1]}">${(STX[x.status] || STX.done)[0]}</span><time>${ago(x.t)}</time></li>`).join('')}</ul>`
+            : `<div class="empty" style="padding:40px 20px"><div class="em-ic">${ic('spark')}</div><h4>لا توجد نشاطات بعد</h4><div>كل عملية يُنجزها وكيل تظهر هنا مع حالتها.</div></div>`}</div>
+        <div class="card rules"><div class="card-h">${ic('shield')}<h3>قواعد الحوكمة</h3></div>
+          <div class="card-b"><ol>
+            <li><span>لا أرقام مختلقة: كل حقل ناقص يُعلَّم بـ <b class="miss">[MISSING_DATA]</b></span></li>
+            <li><span>خصوصية البيانات: أدوار بدلاً من أسماء الموظفين والسجلات الحساسة</span></li>
+            <li><span>مخرجان دائماً: JSON بمخطط صارم + مسودة قابلة للمراجعة</span></li>
+            <li><span>أي إرسال أو اعتماد مالي أو كتابة نهائية يتوقف عند <code>requires_approval</code></span></li>
+          </ol></div></div>
+      </div>`;
+    if ($('#clrAct')) $('#clrAct').onclick = () => { storage.del(LS_ACT); pageHub(el); };
+    if (!isDemo()) api('ping', {}, 15000).then((r) => { const n = $('#stConn'); if (n) n.nextElementSibling.innerHTML = '<span style="color:var(--ok)">متصل ✓</span> · ' + esc(r.model || ''); })
+      .catch(() => { const n = $('#stConn'); if (n) n.nextElementSibling.innerHTML = '<span style="color:var(--bad)">غير متصل</span>'; });
   }
 
   // ---------- EMAIL ----------
@@ -311,7 +338,7 @@
       <div class="card">
         <div class="card-h">${ic('inbox')}<h3>صندوق الوارد</h3><span class="spacer"></span>
           <button class="btn sm" id="fetchBtn">${ic('refresh')} جلب غير المقروء</button></div>
-        <div class="inbox" id="inbox"><div class="empty">${ic('inbox')}<h4>لم يتم الجلب بعد</h4><div>اجلب الرسائل غير المقروءة من Gmail، أو الصق رسالة يدوياً.</div></div></div>
+        <div class="inbox" id="inbox"><div class="empty"><div class="em-ic">${ic('inbox')}</div><h4>لم يتم الجلب بعد</h4><div>اجلب الرسائل غير المقروءة من Gmail، أو الصق رسالة يدوياً.</div></div></div>
         <div style="padding:12px 16px;border-top:1px solid var(--line-2)"><button class="btn sm block" id="manualBtn">${ic('plus')} رسالة يدوية</button></div>
       </div>
       <div class="stack">
@@ -338,7 +365,7 @@
     };
     const drawList = () => {
       const box = $('#inbox');
-      if (!emailState.list.length) { box.innerHTML = '<div class="empty">' + ic('inbox') + '<h4>لا توجد رسائل غير مقروءة</h4></div>'; return; }
+      if (!emailState.list.length) { box.innerHTML = '<div class="empty"><div class="em-ic">' + ic('inbox') + '</div><h4>لا توجد رسائل غير مقروءة</h4></div>'; return; }
       box.innerHTML = emailState.list.map((m, i) => `<button class="mail" role="option" aria-selected="${emailState.sel === i}" data-i="${i}">
         <div class="f">${esc(m.from)}</div><div class="s">${esc(m.subject)}</div><div class="p">${esc(m.snippet || '')}</div></button>`).join('');
       $$('.mail', box).forEach((b) => (b.onclick = () => {
@@ -364,7 +391,7 @@
         date: m.date || new Date().toISOString(), message_id: m.message_id || '', thread_id: m.thread_id || '' };
       const btn = $('#triageBtn'); busy(btn, true, 'الوكيل يحلل…');
       $('#mailOut').innerHTML = '<div class="card"><div class="loading">يصنّف الرسالة، يستخرج المهام، ويكتب المسودة…<div class="bar"><i></i></div></div></div>';
-      try { const r = await api('email_triage', { email }); emailState.result = { data: r.data, email }; drawEmailResult(); }
+      try { const r = await api('email_triage', { email }); emailState.result = { data: r.data, email }; logAct('email', email.subject || r.data.summary, r.data.escalation && r.data.escalation.needs_human ? 'escalated' : 'done'); drawEmailResult(); }
       catch (x) { $('#mailOut').innerHTML = '<div class="err-box">' + esc(x.message) + '</div>'; }
       busy(btn, false);
     };
@@ -383,7 +410,7 @@
         <div class="chips"><span class="chip ${c[1]}">${esc(c[0])}</span><span class="chip">${esc(d.priority)}</span>
           <span class="chip info">${esc(REQ[d.request_type] || d.request_type)}</span><span class="chip muted">${esc(REL[d.sender.relationship] || '')} · ${esc(d.sender.email)}</span></div>
         ${esc8.needs_human ? `<div class="alert ${esc8.level === 'human_only' ? 'bad' : 'warn'}">${ic('tg')}<div><b>${esc8.level === 'human_only' ? 'يحتاج تدخلاً بشرياً — لم تُكتب مسودة' : 'تم التصعيد للمراجعة البشرية'}</b>${esc(esc8.reason)}<div style="font-size:12.5px;margin-top:4px;opacity:.85">أُرسل تنبيه إلى جروب التيليجرام.</div></div></div>` : ''}
-        <div><div class="sec-t">الملخص</div><div>${miss(d.summary)}</div></div>
+        <div><div class="sec-t">الملخص</div><div class="summary-txt">${miss(d.summary)}</div></div>
         <div class="kv">
           <div><div class="sec-t">نقاط العمل</div>${li(d.action_items, (a) => `<li>${miss(a.task)}<small>المسؤول: ${esc(a.owner)}${a.due_date ? ' · ' + esc(a.due_date) : ''}${a.source_quote ? ' · «' + esc(a.source_quote) + '»' : ''}</small></li>`)}</div>
           <div><div class="sec-t">المواعيد والالتزامات</div>${li([].concat((d.dates || []).map((x) => ({ t: x.label, s: x.date + (x.is_explicit ? '' : ' (تقديري)') })), (d.commitments || []).map((x) => ({ t: x.what, s: x.who + (x.due_date ? ' · ' + x.due_date : '') }))), (x) => `<li>${esc(x.t)}<small>${esc(x.s)}</small></li>`)}</div>
@@ -447,7 +474,7 @@
     $('#cOk').onchange = (e) => { $('#cSend').disabled = !e.target.checked; };
     $('#cSend').onclick = async (e) => {
       const btn = e.currentTarget; busy(btn, true, 'إرسال…');
-      try { const r = await api('email_send', { draft: dr, approved: true }, 60000); close(); toast(r.data.demo ? 'وضع تجريبي: لم يُرسل شيء فعلياً' : 'تم الإرسال ✓ وسُجّل في التيليجرام'); }
+      try { const r = await api('email_send', { draft: dr, approved: true }, 60000); close(); logAct('email', 'رد إلى ' + dr.to, 'sent'); toast(r.data.demo ? 'وضع تجريبي: لم يُرسل شيء فعلياً' : 'تم الإرسال ✓ وسُجّل في التيليجرام'); }
       catch (x) { busy(btn, false); toast(x.message, 4500); }
     };
   }
@@ -515,7 +542,7 @@
           <button class="btn primary block" id="repBtn" type="submit">${ic('spark')} بناء التقرير</button>
         </div>
       </form>
-      <div id="repOut">${lastReport ? '' : `<div class="card"><div class="empty">${ic('report')}<h4>لا يوجد تقرير بعد</h4><div>أدخل البيانات واضغط «بناء التقرير». الحقول الناقصة تظهر بعلامة <span class="miss">[MISSING_DATA]</span> ولا تُختلق.</div></div></div>`}</div>
+      <div id="repOut">${lastReport ? '' : `<div class="card"><div class="empty"><div class="em-ic">${ic('report')}</div><h4>لا يوجد تقرير بعد</h4><div>أدخل البيانات واضغط «بناء التقرير». الحقول الناقصة تظهر بعلامة <span class="miss">[MISSING_DATA]</span> ولا تُختلق.</div></div></div>`}</div>
     </div>`;
     let period = 'monthly';
     $$('#period button').forEach((b) => (b.onclick = () => { period = b.dataset.v; $$('#period button').forEach((x) => x.setAttribute('aria-pressed', x === b)); }));
@@ -529,7 +556,7 @@
         classification: $('#rCls').value, language: $('#rLang').value, data, targets: $('#rTargets').value.trim(), notes: $('#rNotes').value.trim(), template: 'executive-corporate' };
       const btn = $('#repBtn'); busy(btn, true, 'الوكيل يبني التقرير…');
       $('#repOut').innerHTML = '<div class="card"><div class="loading">يحلل البيانات، يحسب الانحرافات، ويكتب الملخص التنفيذي… قد يستغرق دقيقة.<div class="bar"><i></i></div></div></div>';
-      try { const r = await api('report', { input }); lastReport = r.data; drawReport(r.data); }
+      try { const r = await api('report', { input }); lastReport = r.data; logAct('report', r.data.report_meta.title + ' — ' + r.data.report_meta.period_label, 'approval'); drawReport(r.data); }
       catch (x) { $('#repOut').innerHTML = '<div class="err-box">' + esc(x.message) + '</div>'; }
       busy(btn, false);
     };
@@ -626,10 +653,10 @@
             <textarea class="field mono" id="sSample" rows="5" placeholder="رقم الفاتورة,التاريخ,العميل,المبلغ&#10;INV-1001,2026-10-05,C-01,12500"></textarea>
             <label class="file" style="margin-top:8px"><input type="file" id="sFile" accept=".csv,.txt,.json,.xlsx,.xlsm"><span class="btn sm">${ic('download')} رفع ملف</span><span id="sFileL">CSV · XLSX</span></label></div>
           <div class="form-err" id="sErr" role="alert" style="margin:0;min-height:0"></div>
-          <button class="btn primary block" id="shBtn" type="submit" style="background:var(--c-sheet);border-color:var(--c-sheet)">${ic('spark')} تصميم الملف</button>
+          <button class="btn primary block" id="shBtn" type="submit" >${ic('spark')} تصميم الملف</button>
         </div>
       </form>
-      <div id="shOut">${lastSheet ? '' : `<div class="card"><div class="empty">${ic('sheet')}<h4>لا يوجد ملف بعد</h4><div>صف احتياجك وسيختار الوكيل الأوراق والأعمدة والدوال والألوان، ثم تحمّل ملف .xlsx جاهزاً.</div></div></div>`}</div>
+      <div id="shOut">${lastSheet ? '' : `<div class="card"><div class="empty"><div class="em-ic">${ic('sheet')}</div><h4>لا يوجد ملف بعد</h4><div>صف احتياجك وسيختار الوكيل الأوراق والأعمدة والدوال والألوان، ثم تحمّل ملف .xlsx جاهزاً.</div></div></div>`}</div>
     </div>`;
     wireFile($('#sFile'), $('#sSample'), $('#sFileL'));
     if (lastSheet) drawSheet(lastSheet);
@@ -640,7 +667,7 @@
       const input = { kind: $('#sKind').value, target: $('#sTarget').value, language: $('#sLang').value, currency: $('#sCur').value.trim(), rows: +$('#sRows').value || 200, description: desc, sample: $('#sSample').value.trim() };
       const btn = $('#shBtn'); busy(btn, true, 'الوكيل يصمم…');
       $('#shOut').innerHTML = '<div class="card"><div class="loading">يحلل نوع المدخل، يختار الدوال، يبني الأوراق، ويفحص الصيغ…<div class="bar" style="--brand:var(--c-sheet)"><i></i></div></div></div>';
-      try { const r = await api('sheet', { input }); lastSheet = r.data; drawSheet(r.data); }
+      try { const r = await api('sheet', { input }); lastSheet = r.data; logAct('sheet', r.data.workbook.title, 'done'); drawSheet(r.data); }
       catch (x) { $('#shOut').innerHTML = '<div class="err-box">' + esc(x.message) + '</div>'; }
       busy(btn, false);
     };
@@ -655,10 +682,10 @@
     out.innerHTML = `
     <div class="stack">
       <div class="card"><div class="card-b stack">
-        <div style="display:flex;gap:14px;align-items:flex-start;flex-wrap:wrap">
+        <div class="sheet-head">
           <div style="flex:1;min-width:220px"><div class="sec-t">${esc(({ invoices: 'فواتير', sales: 'مبيعات', inventory: 'مخزون', tasks: 'مهام', tracking: 'تتبع', hr: 'موارد بشرية', finance: 'مالية', crm: 'CRM', other: 'أخرى' })[d.input_profile.detected_type] || '')} · ${d.sheets.length} أوراق</div>
-            <h3 style="margin:0 0 4px;font-size:19px">${esc(d.workbook.title)}</h3><div style="color:var(--muted);font-size:14px">${esc(d.workbook.purpose)}</div></div>
-          <button class="btn primary" id="xlsxBtn" style="background:var(--c-sheet);border-color:var(--c-sheet)">${ic('download')} تحميل Excel ‎.xlsx</button>
+            <h3>${esc(d.workbook.title)}</h3><div style="color:var(--muted);font-size:14px">${esc(d.workbook.purpose)}</div></div>
+          <button class="btn primary" id="xlsxBtn">${ic('download')} تحميل Excel ‎.xlsx</button>
         </div>
         <div class="chips"><span class="chip ${errs ? 'bad' : 'ok'}">فحص الصيغ: ${errs ? errs + ' أخطاء' : 'سليم ✓'}</span>
           <span class="chip info">${esc(({ both: 'Excel + Google Sheets', excel: 'Excel 365', google_sheets: 'Google Sheets' })[d.workbook.target])}</span>
