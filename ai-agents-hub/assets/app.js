@@ -220,36 +220,6 @@
     };
   }
 
-  // ---------- settings ----------
-  function openSettings() {
-    const s = settings();
-    layer.innerHTML = `
-    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="stT">
-      <form class="card" id="stForm">
-        <div class="card-h"><h3 id="stT">إعدادات الربط مع n8n</h3><span class="spacer"></span><button type="button" class="btn ghost sm" data-close aria-label="إغلاق">✕</button></div>
-        <div class="card-b stack">
-          <div><label class="lbl" for="wh">رابط الويب هوك <small>(Production URL من عقدة Webhook · AI Hub)</small></label>
-            <input class="field mono" id="wh" placeholder="https://xxxx.app.n8n.cloud/webhook/ai-hub" value="${esc(s.webhook)}"></div>
-          <p style="margin:0;color:var(--muted);font-size:13.5px">اتركه فارغاً لاستخدام الوضع التجريبي. الرابط يُحفظ في هذا المتصفح فقط.</p>
-          <div class="form-err" id="stMsg"></div>
-          <div class="actions"><button class="btn primary" type="submit">حفظ</button><button class="btn" type="button" data-close>إلغاء</button></div>
-        </div>
-      </form>
-    </div>`;
-    const close = () => { layer.innerHTML = ''; };
-    $$('[data-close]', layer).forEach((b) => (b.onclick = close));
-    $('.modal', layer).onclick = (e) => { if (e.target.classList.contains('modal')) close(); };
-    $('#wh').focus();
-    $('#stForm').onsubmit = (e) => {
-      e.preventDefault();
-      const v = $('#wh').value.trim();
-      if (v && !/^https?:\/\/.+/i.test(v)) { $('#stMsg').textContent = 'الرابط يجب أن يبدأ بـ https://'; return; }
-      storage.set(LS_SETTINGS, Object.assign(settings(), { webhook: v }));
-      storage.del(SS_SESSION, sessionStorage);
-      close(); toast(v ? 'تم الحفظ — سجّل الدخول ببيانات n8n' : 'تم التحويل إلى الوضع التجريبي');
-      location.hash = '#/login'; renderLogin();
-    };
-  }
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && layer.innerHTML) layer.innerHTML = ''; });
 
   // ---------- shell ----------
