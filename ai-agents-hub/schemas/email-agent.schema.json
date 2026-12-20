@@ -1,0 +1,255 @@
+{
+  "type": "object",
+  "properties": {
+    "language": {
+      "type": "string",
+      "enum": [
+        "ar",
+        "en"
+      ]
+    },
+    "category": {
+      "type": "string",
+      "enum": [
+        "urgent",
+        "follow_up",
+        "info",
+        "ignore",
+        "fraud"
+      ]
+    },
+    "priority": {
+      "type": "string",
+      "enum": [
+        "P1",
+        "P2",
+        "P3",
+        "P4"
+      ]
+    },
+    "request_type": {
+      "type": "string",
+      "enum": [
+        "needs_decision",
+        "needs_clarification",
+        "needs_action",
+        "informational",
+        "none"
+      ]
+    },
+    "summary": {
+      "type": "string"
+    },
+    "sender": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "email": {
+          "type": "string"
+        },
+        "relationship": {
+          "type": "string",
+          "enum": [
+            "client",
+            "vendor",
+            "internal",
+            "partner",
+            "government",
+            "unknown"
+          ]
+        }
+      },
+      "required": [
+        "name",
+        "email",
+        "relationship"
+      ],
+      "additionalProperties": false
+    },
+    "action_items": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "task": {
+            "type": "string"
+          },
+          "owner": {
+            "type": "string"
+          },
+          "due_date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "YYYY-MM-DD or null"
+          },
+          "source_quote": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "task",
+          "owner",
+          "due_date",
+          "source_quote"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "commitments": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "who": {
+            "type": "string"
+          },
+          "what": {
+            "type": "string"
+          },
+          "due_date": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "who",
+          "what",
+          "due_date"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "dates": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "date": {
+            "type": "string"
+          },
+          "is_explicit": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "label",
+          "date",
+          "is_explicit"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "fraud_signals": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "escalation": {
+      "type": "object",
+      "properties": {
+        "needs_human": {
+          "type": "boolean"
+        },
+        "level": {
+          "type": "string",
+          "enum": [
+            "none",
+            "review",
+            "human_only"
+          ]
+        },
+        "reason": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "needs_human",
+        "level",
+        "reason"
+      ],
+      "additionalProperties": false
+    },
+    "reply": {
+      "type": "object",
+      "properties": {
+        "needed": {
+          "type": "boolean"
+        },
+        "to": {
+          "type": "string"
+        },
+        "subject": {
+          "type": "string"
+        },
+        "body": {
+          "type": "string"
+        },
+        "tone": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "needed",
+        "to",
+        "subject",
+        "body",
+        "tone"
+      ],
+      "additionalProperties": false
+    },
+    "clarifying_questions": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "risks": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "missing_data": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "confidence": {
+      "type": "number"
+    },
+    "requires_approval": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "language",
+    "category",
+    "priority",
+    "request_type",
+    "summary",
+    "sender",
+    "action_items",
+    "commitments",
+    "dates",
+    "fraud_signals",
+    "escalation",
+    "reply",
+    "clarifying_questions",
+    "risks",
+    "missing_data",
+    "confidence",
+    "requires_approval"
+  ],
+  "additionalProperties": false
+}

@@ -1,0 +1,4 @@
+n8n/*.PRIVATE.json
+n8n/*.test.json
+build/.access_key
+build/.admin_pass
