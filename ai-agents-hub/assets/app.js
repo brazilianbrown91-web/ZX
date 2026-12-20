@@ -244,7 +244,7 @@
       ${hero}
     </header>
     <main class="panel">
-      ${demo ? `<div class="banner">${ic('alert')}<div><b>وضع العرض التجريبي</b> — النتائج أمثلة جاهزة. لتشغيل الوكلاء فعلياً أضف رابط n8n من صفحة <a href="settings.html">الإعدادات</a>.</div></div>` : ''}
+      ${demo ? `<div class="banner">${ic('alert')}<div><b>وضع العرض التجريبي</b> — النتائج أمثلة جاهزة. لتشغيل الوكلاء فعلياً أضف رابط n8n من صفحة الإعدادات.</div></div>` : ''}
       <div class="panel-in" id="page"></div>
       <footer class="foot"><span>© ${new Date().getFullYear()} ${esc(sess.company || 'AI Agents Hub')}</span><span>مدعوم بـ n8n · Webhooks · REST APIs</span></footer>
     </main>
