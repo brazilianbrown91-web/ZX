@@ -1,0 +1,467 @@
+{
+  "type": "object",
+  "properties": {
+    "workbook": {
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string"
+        },
+        "purpose": {
+          "type": "string"
+        },
+        "target": {
+          "type": "string",
+          "enum": [
+            "excel",
+            "google_sheets",
+            "both"
+          ]
+        },
+        "locale": {
+          "type": "string",
+          "enum": [
+            "ar",
+            "en"
+          ]
+        },
+        "rtl": {
+          "type": "boolean"
+        },
+        "currency": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "title",
+        "purpose",
+        "target",
+        "locale",
+        "rtl",
+        "currency"
+      ],
+      "additionalProperties": false
+    },
+    "input_profile": {
+      "type": "object",
+      "properties": {
+        "detected_type": {
+          "type": "string",
+          "enum": [
+            "invoices",
+            "sales",
+            "tracking",
+            "inventory",
+            "tasks",
+            "hr",
+            "finance",
+            "crm",
+            "other"
+          ]
+        },
+        "data_kinds": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "text",
+              "number",
+              "currency",
+              "date",
+              "percent",
+              "boolean",
+              "id",
+              "email",
+              "phone"
+            ]
+          }
+        },
+        "row_estimate": {
+          "type": "number"
+        },
+        "notes": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "detected_type",
+        "data_kinds",
+        "row_estimate",
+        "notes"
+      ],
+      "additionalProperties": false
+    },
+    "palette": {
+      "type": "object",
+      "properties": {
+        "primary": {
+          "type": "string",
+          "description": "hex"
+        },
+        "primary_text": {
+          "type": "string",
+          "description": "hex"
+        },
+        "secondary": {
+          "type": "string",
+          "description": "hex"
+        },
+        "band_fill": {
+          "type": "string",
+          "description": "hex"
+        },
+        "success": {
+          "type": "string",
+          "description": "hex"
+        },
+        "warning": {
+          "type": "string",
+          "description": "hex"
+        },
+        "danger": {
+          "type": "string",
+          "description": "hex"
+        },
+        "rationale": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "primary",
+        "primary_text",
+        "secondary",
+        "band_fill",
+        "success",
+        "warning",
+        "danger",
+        "rationale"
+      ],
+      "additionalProperties": false
+    },
+    "sheets": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "data",
+              "lookup",
+              "calc",
+              "dashboard",
+              "settings",
+              "checks",
+              "instructions"
+            ]
+          },
+          "description": {
+            "type": "string"
+          },
+          "freeze_rows": {
+            "type": "number"
+          },
+          "freeze_cols": {
+            "type": "number"
+          },
+          "autofilter": {
+            "type": "boolean"
+          },
+          "rows_to_prepare": {
+            "type": "number"
+          },
+          "columns": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "letter": {
+                  "type": "string"
+                },
+                "header": {
+                  "type": "string"
+                },
+                "type": {
+                  "type": "string",
+                  "enum": [
+                    "text",
+                    "number",
+                    "currency",
+                    "percent",
+                    "date",
+                    "boolean",
+                    "id",
+                    "email",
+                    "phone",
+                    "formula"
+                  ]
+                },
+                "width": {
+                  "type": "number"
+                },
+                "number_format": {
+                  "type": "string"
+                },
+                "formula": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Row formula using {r}, or null"
+                },
+                "required": {
+                  "type": "boolean"
+                },
+                "note": {
+                  "type": "string"
+                },
+                "validation": {
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "enum": [
+                        "none",
+                        "list",
+                        "whole",
+                        "decimal",
+                        "date",
+                        "text_length"
+                      ]
+                    },
+                    "values": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "list_source": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "min": {
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "max": {
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "error_message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "values",
+                    "list_source",
+                    "min",
+                    "max",
+                    "error_message"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "letter",
+                "header",
+                "type",
+                "width",
+                "number_format",
+                "formula",
+                "required",
+                "note",
+                "validation"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "sample_rows": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "summary_cells": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "label_cell": {
+                  "type": "string"
+                },
+                "label": {
+                  "type": "string"
+                },
+                "cell": {
+                  "type": "string"
+                },
+                "formula": {
+                  "type": "string"
+                },
+                "number_format": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "label_cell",
+                "label",
+                "cell",
+                "formula",
+                "number_format"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "conditional_formats": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "range": {
+                  "type": "string"
+                },
+                "rule": {
+                  "type": "string",
+                  "enum": [
+                    "expression",
+                    "greater_than",
+                    "less_than",
+                    "equal"
+                  ]
+                },
+                "formula": {
+                  "type": "string"
+                },
+                "value": {
+                  "type": "string"
+                },
+                "style": {
+                  "type": "string",
+                  "enum": [
+                    "success",
+                    "warning",
+                    "danger",
+                    "info",
+                    "muted"
+                  ]
+                }
+              },
+              "required": [
+                "range",
+                "rule",
+                "formula",
+                "value",
+                "style"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "name",
+          "role",
+          "description",
+          "freeze_rows",
+          "freeze_cols",
+          "autofilter",
+          "rows_to_prepare",
+          "columns",
+          "sample_rows",
+          "summary_cells",
+          "conditional_formats"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "function_dictionary": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "function": {
+            "type": "string"
+          },
+          "used_in": {
+            "type": "string"
+          },
+          "why": {
+            "type": "string"
+          },
+          "fallback": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "function",
+          "used_in",
+          "why",
+          "fallback"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "validation_tests": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "test": {
+            "type": "string"
+          },
+          "how": {
+            "type": "string"
+          },
+          "expected": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "test",
+          "how",
+          "expected"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "entry_steps": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "missing_data": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "requires_approval": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "workbook",
+    "input_profile",
+    "palette",
+    "sheets",
+    "function_dictionary",
+    "validation_tests",
+    "entry_steps",
+    "missing_data",
+    "requires_approval"
+  ],
+  "additionalProperties": false
+}

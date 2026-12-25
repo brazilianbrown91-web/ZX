@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>رواحل · برج التحكم</title>
+<link rel="icon" href="/assets/favicon.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link rel="stylesheet" href="/assets/css/app.css">
+<link rel="stylesheet" href="/assets/css/dashboard.css">
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="/dashboard"><span class="brand-mark" id="logo"></span><span data-i18n="appName"></span></a>
+  <div class="sbox"><span id="sIc"></span><input class="input" id="q" autocomplete="off" data-i18n-ph="search"><kbd>/</kbd><div class="sugg hidden" id="sugg"></div></div>
+  <div class="grow"></div>
+  <div class="hub"><span class="code">RUH-01</span><div><b data-ar="مركز الرياض اللوجستي" data-en="Riyadh Logistics Hub"></b><small id="hubSub"></small></div></div>
+  <span class="live"><i></i>Live <span class="num" id="clock"></span></span>
+  <button class="icon-btn" id="bell" title="Alerts"><span id="bellIc"></span><span class="badge"></span></button>
+  <button class="icon-btn" id="langBtn" title="AR / EN"></button>
+  <div class="me"><span class="avatar" id="meAv"></span><div><b id="meName"></b><small data-ar="مدير العمليات" data-en="Operations manager"></small></div><button class="icon-btn" id="out" title="Sign out"></button></div>
+</header>
+
+<section class="main">
+  <nav class="rail" id="rail">
+    <button data-v="ov" class="on"></button><button data-v="fleet"></button><button data-v="lifts"></button><button data-v="team"></button>
+    <button data-go="/register-vehicle"></button><hr><button id="railAi"></button>
+  </nav>
+
+  <div class="view" id="ov" data-view="ov">
+    <div id="stage"></div><div id="tags"></div>
+    <div class="fl kpis" id="kpis"></div>
+    <div class="fl alert hidden" id="alert"></div>
+    <div class="fl zoomcol"><button id="zIn"></button><button id="zOut"></button><hr><button id="rL"></button><button id="rR"></button><button id="hm"></button></div>
+    <div class="fl det" id="det"></div>
+    <div class="fl trk"><div class="card main-c" id="trk"></div><div class="card ship" id="ship"></div></div>
+    <div class="fl card docks"><div class="hd"><div class="tabs" id="tabs"></div><span class="site">RUH-01</span></div><div class="rows" id="rows"></div></div>
+  </div>
+
+  <div class="view pg hidden" data-view="fleet">
+    <div class="pg-h"><div><h1 data-ar="الشاحنات" data-en="Trucks"></h1><p id="fleetSub"></p></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><div class="seg" id="fSeg"></div><a class="btn btn-primary btn-sm" href="/register-vehicle" id="addBtn"></a></div></div>
+    <div id="fleetMap" class="card"></div><div class="grid" id="fleetCards"></div>
+  </div>
+  <div class="view pg hidden" data-view="lifts">
+    <div class="pg-h"><div><h1 data-ar="الرافعات الشوكية" data-en="Forklifts"></h1><p id="liftSub"></p></div><button class="btn btn-ghost btn-sm" id="chargeAll"></button></div>
+    <div class="grid" id="liftCards"></div>
+  </div>
+  <div class="view pg hidden" data-view="team">
+    <div class="pg-h"><div><h1 data-ar="الفريق" data-en="Team"></h1><p id="teamSub"></p></div><div class="seg" id="tSeg"></div></div>
+    <div class="team-wrap"><div class="grid" id="teamCards"></div>
+      <div class="side"><div class="card"><h3 data-ar="الأكثر طبليات اليوم" data-en="Most pallets today"></h3><div id="lb"></div></div>
+        <div class="card"><h3 data-ar="السلامة" data-en="Safety"></h3><div style="display:flex;align-items:baseline;gap:8px"><b class="num" style="font-size:30px">128</b><span class="muted" data-ar="يوماً بلا إصابات" data-en="days without an incident"></span></div>
+          <p class="muted" style="font-size:12px;margin-top:6px" data-ar="آخر ملاحظة: تنظيف ممر الرصيف D2 — عولجت أمس 4:40 م" data-en="Last note: clear the D2 dock aisle — resolved yesterday 4:40 pm"></p></div></div></div>
+  </div>
+</section>
+
+<aside class="ai" id="ai" aria-label="AI assistant">
+  <div class="ai-h">
+    <div style="display:flex;justify-content:space-between;align-items:center"><div style="display:flex;gap:10px;align-items:center"><span class="brand-mark" id="aiLogo"></span><div><b data-ar="مساعد رواحل" data-en="Rawahil assistant"></b><div class="muted" style="font-size:11.5px" id="aiMode"></div></div></div>
+      <button class="icon-btn" id="aiX"></button></div>
+    <select class="input" id="aiTk" style="height:38px"></select>
+  </div>
+  <div class="msgs" id="msgs"></div>
+  <div style="background:var(--bg2)"><div class="qp" id="qp"></div><form class="ai-f" id="aiF"><input class="input" id="aiQ" autocomplete="off"><button class="btn btn-primary btn-icon" id="aiSend"></button></form></div>
+</aside>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="/assets/js/core.js"></script>
+<script type="module" src="/assets/js/dashboard.js"></script>
+</body>
+</html>

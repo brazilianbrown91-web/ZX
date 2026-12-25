@@ -12,9 +12,16 @@
 --   • تفعيل المسؤول الأول يحتاج "رمز تفعيل" يظهر لك هنا فقط
 --   • الإدارة ما تقدر تقرأ الرمز المشفّر (صلاحيات على مستوى العمود)
 --   • سجل أمني أوسع (قفل حسابات، حظر IP، تغيير رموز، دخول المسؤول)
+--
+--  الجديد في الإصدار 4:
+--   • الدخول = الرقم الوظيفي ← رمز تحقق (6 أرقام) يوصل فوراً لإيميل الموظف ← دخول
+--     (الإرسال عن طريق pg_net ← Mailer.gs على Google Apps Script)
+--   • إيميل لكل موظف، ورسالة ترحيب برقمه الوظيفي لما المدير يضيفه
+--   • لو الإيميل غير مفعّل، الدخول يرجع للرمز السري (الطريقة القديمة)
 -- ═══════════════════════════════════════════════════════════════════════
 
 create extension if not exists pgcrypto with schema extensions;
+create extension if not exists pg_net with schema extensions;
 
 -- ───────────── الجداول ─────────────
 create table if not exists public.employees (
@@ -29,7 +36,15 @@ alter table public.employees
   add column if not exists pin_hash     text,
   add column if not exists pin_set_at   timestamptz,
   add column if not exists failed_pins  int not null default 0,
-  add column if not exists locked_until timestamptz;
+  add column if not exists locked_until timestamptz,
+  add column if not exists email        text not null default '';
+do $$
+begin
+  if not exists (select 1 from pg_constraint where conname = 'employees_email_ok') then
+    alter table public.employees add constraint employees_email_ok
+      check (email = '' or (char_length(email) <= 120 and email ~ '^[^@[:space:]]+@[^@[:space:]]+\.[^@[:space:]]{2,}$'));
+  end if;
+end $$;
 
 create table if not exists public.invoices (
   id          text primary key,
@@ -65,6 +80,10 @@ create table if not exists public.security_log  (id bigserial primary key, at ti
 create table if not exists public.admins        (user_id uuid primary key references auth.users (id) on delete cascade,
                                                  created_at timestamptz not null default now());
 create table if not exists public.app_config    (key text primary key, value text not null);
+create table if not exists public.emp_otps      (job_no text primary key references public.employees (job_no) on update cascade on delete cascade,
+                                                 code_hash text not null, expires_at timestamptz not null,
+                                                 attempts int not null default 0, sent_at timestamptz not null default now(),
+                                                 sent_count int not null default 1, window_start timestamptz not null default now());
 
 alter table public.employees    enable row level security;
 alter table public.invoices     enable row level security;
@@ -75,10 +94,22 @@ alter table public.rate_limits  enable row level security;
 alter table public.security_log enable row level security;
 alter table public.admins       enable row level security;
 alter table public.app_config   enable row level security;
+alter table public.emp_otps     enable row level security;
 
 -- رمز تفعيل المسؤول الأول (يتولد مرة وحدة، ويظهر في نتيجة هذا الملف فقط)
 insert into public.app_config (key, value)
 values ('admin_setup_code', upper(substr(replace(gen_random_uuid()::text, '-', ''), 1, 12)))
+on conflict (key) do nothing;
+
+-- رمز التحقق بالإيميل: الإيميل اللي توصله الرموز + سر مشترك مع Mailer.gs
+insert into public.app_config (key, value) values ('otp_email', 'brazilianbrown91@gmail.com') on conflict (key) do nothing;
+update public.app_config set value = 'brazilianbrown91@gmail.com' where key = 'otp_email' and value = 't13531608@gmail.com';
+insert into public.app_config (key, value) values ('site_url', 'https://brazilianbrown91-web.github.io/ZX/') on conflict (key) do nothing;
+-- هوية الإيميلات: اسم الشركة + رابط الشعار (PNG أو JPG — Gmail ما يعرض SVG)
+insert into public.app_config (key, value) values ('company_name', 'رفع الفواتير') on conflict (key) do nothing;
+insert into public.app_config (key, value) values ('logo_url', 'https://brazilianbrown91-web.github.io/ZX/v2/logo.png') on conflict (key) do nothing;
+insert into public.app_config (key, value)
+values ('mailer_secret', encode(extensions.gen_random_bytes(24), 'hex'))
 on conflict (key) do nothing;
 
 -- ترقية الجلسات القديمة (كانت مخزنة بدون تشفير) — تُنفذ مرة وحدة فقط
@@ -222,7 +253,8 @@ language sql stable as $$
   select public._fail('تم تحديث النظام — حدّث الصفحة وأدخل رمزك السري', 'UPGRADE');
 $$;
 
-create or replace function public.employee_login(p_job_no text, p_pin text, p_cid text default '') returns jsonb
+drop function if exists public.employee_login(text, text, text);
+create or replace function public.employee_login(p_job_no text, p_pin text, p_cid text default '', p_device text default '') returns jsonb
 language plpgsql security definer set search_path = public as $$
 declare
   v_ip   text := public._client_ip();
@@ -279,6 +311,10 @@ begin
   if e.failed_pins <> 0 or e.locked_until is not null then
     update public.employees set failed_pins = 0, locked_until = null where job_no = e.job_no;
   end if;
+  -- الرمز السري صحيح ← لو الإيميل مفعّل: نرسل رمز تحقق بدل ما نفتح الجلسة
+  if public._mailer_ready() then
+    return public._issue_otp(e, p_device);
+  end if;
   delete from public.emp_sessions where expires_at < now();
   v_tok := public._token();
   insert into public.emp_sessions (token, job_no, expires_at)
@@ -301,6 +337,227 @@ language plpgsql security definer set search_path = public as $$
 begin
   delete from public.emp_sessions where token = public._hash_token(p_token);
   return jsonb_build_object('ok', true);
+end $$;
+
+
+-- ───────────── رمز التحقق بالإيميل ─────────────
+create or replace function public._mask_email(p text) returns text
+language sql immutable as $$
+  select case when position('@' in coalesce(p, '')) < 2 then ''
+              when length(split_part(p, '@', 1)) <= 4 then left(p, 1) || '•••@' || split_part(p, '@', 2)
+              else left(p, 2) || '••••' || right(split_part(p, '@', 1), 2) || '@' || split_part(p, '@', 2) end;
+$$;
+
+
+create or replace function public._mailer_ready() returns boolean
+language sql stable security definer set search_path = public as $$
+  select coalesce((select value from public.app_config where key = 'mailer_url'), '') ~ '^https://script\.google\.com/'
+     and coalesce((select value from public.app_config where key = 'mailer_secret'), '') <> '';
+$$;
+
+-- يرسل إيميل عن طريق Mailer.gs (بعد حفظ العملية). يرجع false لو الإرسال غير مفعّل
+create or replace function public._send_mail(p jsonb) returns boolean
+language plpgsql security definer set search_path = public as $$
+begin
+  if not public._mailer_ready() or coalesce(p ->> 'to', '') !~ '^[^@[:space:]]+@[^@[:space:]]+\.[^@[:space:]]{2,}$' then
+    return false;
+  end if;
+  perform net.http_post(
+    url := (select value from public.app_config where key = 'mailer_url'),
+    body := p || jsonb_build_object(
+      'company', coalesce((select value from public.app_config where key = 'company_name'), ''),
+      'logo', coalesce((select value from public.app_config where key = 'logo_url'), ''),
+      'secret', (select value from public.app_config where key = 'mailer_secret'),
+      'ts', floor(extract(epoch from now()))::bigint,
+      'time', to_char(now() at time zone 'Asia/Riyadh', 'YYYY/MM/DD — HH12:MI AM')),
+    headers := '{"Content-Type": "application/json"}'::jsonb,
+    timeout_milliseconds := 10000);
+  return true;
+end $$;
+
+-- ينشئ رمز تحقق ويرسله لإيميل الموظف (أو إيميل الإدارة لو ما عنده إيميل)
+create or replace function public._issue_otp(e public.employees, p_device text default '') returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare
+  v_ip   text := public._client_ip();
+  v_to   text := coalesce(nullif(e.email, ''), (select value from public.app_config where key = 'otp_email'), '');
+  v_mask text := public._mask_email(v_to);
+  v_code text;
+  o      public.emp_otps;
+  c_ttl  constant int := 300;   -- صلاحية الرمز بالثواني (5 دقائق)
+  c_gap  constant int := 60;    -- أقل مدة بين رمزين
+begin
+  if v_to = '' then return public._fail('ما فيه إيميل لإرسال رمز التحقق — تواصل مع الإدارة'); end if;
+
+  select * into o from public.emp_otps where job_no = e.job_no for update;
+  if found and o.expires_at > now() and o.sent_at > now() - make_interval(secs => c_gap) then
+    return jsonb_build_object('ok', true, 'otp', true, 'alreadySent', true, 'email', v_mask,
+      'cooldown', ceil(c_gap - extract(epoch from (now() - o.sent_at)))::int,
+      'ttl', floor(extract(epoch from (o.expires_at - now())))::int);
+  end if;
+  if found and o.window_start > now() - interval '1 hour' and o.sent_count >= 5 then
+    return public._fail('طلبت رموز كثيرة، حاول بعد ساعة', 'BLOCKED');
+  end if;
+  if public._rl_blocked('otp:ip:' || v_ip) > 0 then
+    return public._fail('طلبات كثيرة من هذا الجهاز، حاول بعد ساعة', 'BLOCKED');
+  end if;
+  if public._rl_fail('otp:ip:' || v_ip, 15, 60, 60) = 0 then
+    insert into public.security_log (msg) values ('حظر الجهاز ' || v_ip || ' ساعة بعد 15 طلب رمز تحقق');
+  end if;
+  if public._rl_fail('otp:all', 90, 60, 1440) = 0 then
+    insert into public.security_log (msg) values ('تم إيقاف إرسال رموز التحقق ساعة (وصل الحد اليومي)');
+    return public._fail('تم إيقاف إرسال الرموز مؤقتاً، حاول بعد ساعة', 'BLOCKED');
+  end if;
+
+  v_code := public._random_pin();
+  insert into public.emp_otps as t (job_no, code_hash, expires_at, attempts, sent_at, sent_count, window_start)
+  values (e.job_no, extensions.crypt(v_code, extensions.gen_salt('bf', 8)), now() + make_interval(secs => c_ttl), 0, now(), 1, now())
+  on conflict (job_no) do update set
+    code_hash = excluded.code_hash, expires_at = excluded.expires_at, attempts = 0, sent_at = now(),
+    sent_count   = case when t.window_start > now() - interval '1 hour' then t.sent_count + 1 else 1 end,
+    window_start = case when t.window_start > now() - interval '1 hour' then t.window_start else now() end;
+
+  perform public._send_mail(jsonb_build_object(
+    'type', 'otp', 'to', v_to, 'code', v_code,
+    'jobNo', e.job_no, 'name', e.name, 'dept', e.dept,
+    'device', left(public._line(p_device), 60), 'ip', v_ip));
+
+  return jsonb_build_object('ok', true, 'otp', true, 'email', v_mask, 'cooldown', c_gap, 'ttl', c_ttl);
+end $$;
+
+-- يرسل للموظف رقمه الوظيفي ورمزه السري (يُستدعى من دوال الإدارة فقط)
+create or replace function public._send_credentials(p_job_no text, p_pin text) returns boolean
+language plpgsql security definer set search_path = public as $$
+declare e public.employees;
+begin
+  select * into e from public.employees where job_no = p_job_no;
+  if not found or e.email = '' then return false; end if;
+  return public._send_mail(jsonb_build_object(
+    'type', 'pin', 'to', e.email, 'pin', p_pin, 'jobNo', e.job_no, 'name', e.name, 'dept', e.dept,
+    'url', coalesce((select value from public.app_config where key = 'site_url'), '')));
+end $$;
+
+-- الخطوة 1: الموظف يدخل رقمه الوظيفي ← يوصله رمز تحقق على إيميله فوراً
+-- (نفس الرد سواء الرقم موجود أو لا ← ما ينكشف وجود الرقم)
+create or replace function public.request_otp(p_job_no text, p_device text default '') returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare
+  v_ip  text := public._client_ip();
+  v_job text := public._digits(p_job_no);
+  v_min int;
+  v_res jsonb;
+  e     public.employees;
+begin
+  if not public._mailer_ready() then return public._fail('إرسال رمز التحقق غير مفعّل', 'MAILER'); end if;
+  v_min := public._rl_blocked('login:all');
+  if v_min > 0 then return public._fail('تم إيقاف الدخول مؤقتاً بسبب محاولات كثيرة، حاول بعد ' || v_min || ' دقيقة', 'BLOCKED'); end if;
+  v_min := greatest(public._rl_blocked('login:ip:' || v_ip), public._rl_blocked('otp:ip:' || v_ip));
+  if v_min > 0 then return public._fail('طلبات كثيرة من هذا الجهاز، حاول بعد ' || v_min || ' دقيقة', 'BLOCKED'); end if;
+  if v_job !~ '^[0-9]{4}$' then return public._fail('الرقم الوظيفي لازم يكون 4 أرقام'); end if;
+
+  select * into e from public.employees where job_no = v_job and active for update;
+  if not found then
+    if public._rl_fail('otp:ip:' || v_ip, 15, 60, 60) = 0 then
+      insert into public.security_log (msg) values ('حظر الجهاز ' || v_ip || ' ساعة بعد 15 طلب رمز تحقق');
+    end if;
+    return jsonb_build_object('ok', true, 'otp', true, 'email', '', 'cooldown', 60, 'ttl', 300);
+  end if;
+  if e.locked_until > now() then
+    return public._fail('الحساب مقفل مؤقتاً بسبب محاولات خاطئة، حاول بعد '
+      || ceil(extract(epoch from (e.locked_until - now())) / 60)::int || ' دقيقة', 'LOCKED');
+  end if;
+  v_res := public._issue_otp(e, p_device);
+  -- ما نرجع الإيميل المخفي ← الرد يبقى نفسه لكل الأرقام
+  return case when (v_res ->> 'ok')::boolean then v_res || jsonb_build_object('email', '') else v_res end;
+end $$;
+
+-- رسالة ترحيب للموظف برقمه الوظيفي ورابط الصفحة (من لوحة الإدارة)
+create or replace function public.admin_send_welcome(p_job_no text) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare e public.employees; v_sent boolean;
+begin
+  if not public.is_admin() then raise exception 'not admin'; end if;
+  select * into e from public.employees where job_no = public._digits(p_job_no);
+  if not found then return public._fail('الموظف غير موجود'); end if;
+  if e.email = '' then return jsonb_build_object('ok', true, 'emailed', false, 'email', ''); end if;
+  v_sent := public._send_mail(jsonb_build_object(
+    'type', 'welcome', 'to', e.email, 'jobNo', e.job_no, 'name', e.name, 'dept', e.dept,
+    'url', coalesce((select value from public.app_config where key = 'site_url'), '')));
+  return jsonb_build_object('ok', true, 'emailed', v_sent, 'email', e.email);
+end $$;
+
+-- الخطوة 2: يتحقق من رمز الإيميل ويفتح الجلسة
+create or replace function public.verify_otp(p_job_no text, p_code text, p_cid text default '') returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare
+  v_ip   text := public._client_ip();
+  v_job  text := public._digits(p_job_no);
+  v_code text := public._digits(p_code);
+  v_min  int;
+  v_tok  text;
+  v_ok   boolean := false;
+  v_has  boolean;
+  v_otp  boolean;
+  e      public.employees;
+  o      public.emp_otps;
+  c_msg  constant text := 'الرمز غير صحيح أو انتهت صلاحيته';
+begin
+  v_min := public._rl_blocked('login:all');
+  if v_min > 0 then return public._fail('تم إيقاف الدخول مؤقتاً بسبب محاولات كثيرة، حاول بعد ' || v_min || ' دقيقة', 'BLOCKED'); end if;
+  v_min := public._rl_blocked('login:ip:' || v_ip);
+  if v_min > 0 then return public._fail('محاولات خاطئة كثيرة من هذا الجهاز، حاول بعد ' || v_min || ' دقيقة', 'BLOCKED'); end if;
+  if v_job !~ '^[0-9]{4}$' or v_code !~ '^[0-9]{6}$' then return public._fail('أدخل رمز التحقق (6 أرقام)'); end if;
+
+  select * into e from public.employees where job_no = v_job for update;
+  v_has := found;
+  if v_has and e.locked_until > now() then
+    return public._fail('الحساب مقفل مؤقتاً بسبب محاولات خاطئة، حاول بعد '
+      || ceil(extract(epoch from (e.locked_until - now())) / 60)::int || ' دقيقة', 'LOCKED');
+  end if;
+
+  select * into o from public.emp_otps where job_no = v_job and expires_at > now() for update;
+  v_otp := found;
+  if v_has and e.active and v_otp then
+    v_ok := o.code_hash = extensions.crypt(v_code, o.code_hash);
+  else
+    perform extensions.crypt(v_code, extensions.gen_salt('bf', 8));
+  end if;
+
+  if not v_ok then
+    if v_otp then
+      if o.attempts + 1 >= 5 then
+        delete from public.emp_otps where job_no = v_job;
+      else
+        update public.emp_otps set attempts = o.attempts + 1 where job_no = v_job;
+      end if;
+    end if;
+    if v_has then
+      if e.failed_pins + 1 >= 5 then
+        update public.employees set failed_pins = 0, locked_until = now() + interval '15 minutes' where job_no = e.job_no;
+        delete from public.emp_otps where job_no = e.job_no;
+        insert into public.security_log (msg) values ('تم قفل حساب الموظف ' || e.job_no || ' لمدة 15 دقيقة بعد 5 رموز تحقق خاطئة (IP: ' || v_ip || ')');
+      else
+        update public.employees set failed_pins = e.failed_pins + 1 where job_no = e.job_no;
+      end if;
+    end if;
+    if public._rl_fail('login:ip:' || v_ip, 20, 30, 15) = 0 then
+      insert into public.security_log (msg) values ('حظر الجهاز ' || v_ip || ' لمدة 30 دقيقة بعد 20 محاولة دخول خاطئة');
+    end if;
+    if public._rl_fail('login:all', 150, 15, 10) = 0 then
+      insert into public.security_log (msg) values ('محاولات دخول خاطئة كثيرة على النظام — تم إيقاف الدخول 15 دقيقة');
+    end if;
+    return public._fail(c_msg, 'BADCODE');
+  end if;
+
+  delete from public.emp_otps where job_no = e.job_no;
+  if e.failed_pins <> 0 or e.locked_until is not null then
+    update public.employees set failed_pins = 0, locked_until = null where job_no = e.job_no;
+  end if;
+  delete from public.emp_sessions where expires_at < now();
+  v_tok := public._token();
+  insert into public.emp_sessions (token, job_no, expires_at)
+  values (public._hash_token(v_tok), e.job_no, now() + interval '12 hours');
+  return jsonb_build_object('ok', true, 'jobNo', e.job_no, 'name', e.name, 'dept', e.dept, 'token', v_tok);
 end $$;
 
 create or replace function public.create_upload(p_token text, p_type text, p_size bigint, p_invoice_no text default '') returns jsonb
@@ -453,23 +710,28 @@ begin
 end $$;
 
 -- تعيين رمز سري لموظف (يلغي كل جلساته المفتوحة)
-create or replace function public.admin_set_pin(p_job_no text, p_pin text) returns jsonb
+-- المدير ما يختار الرمز: النظام يولّده ويرسله لإيميل الموظف (يظهر للمدير فقط لو ما انرسل)
+drop function if exists public.admin_set_pin(text, text);
+create or replace function public.admin_reset_pin(p_job_no text) returns jsonb
 language plpgsql security definer set search_path = public as $$
-declare v_job text := public._digits(p_job_no); v_pin text := public._digits(p_pin);
+declare v_job text := public._digits(p_job_no); v_pin text; v_sent boolean; v_email text;
 begin
   if not public.is_admin() then raise exception 'not admin'; end if;
-  if v_pin !~ '^[0-9]{6}$' then return public._fail('الرمز السري لازم يكون 6 أرقام'); end if;
-  if public._weak_pin(v_pin) then return public._fail('الرمز سهل التخمين (أرقام متكررة أو متسلسلة) — اختر رمز ثاني'); end if;
+  v_pin := public._random_pin();
   update public.employees
      set pin_hash = extensions.crypt(v_pin, extensions.gen_salt('bf', 10)), pin_set_at = now(), failed_pins = 0, locked_until = null
-   where job_no = v_job;
+   where job_no = v_job
+  returning email into v_email;
   if not found then return public._fail('الموظف غير موجود'); end if;
   delete from public.emp_sessions where job_no = v_job;
-  insert into public.security_log (msg) values ('تم تعيين رمز سري جديد للموظف ' || v_job);
-  return jsonb_build_object('ok', true);
+  delete from public.emp_otps where job_no = v_job;
+  v_sent := public._send_credentials(v_job, v_pin);
+  insert into public.security_log (msg) values ('تم إنشاء رمز سري جديد للموظف ' || v_job || case when v_sent then ' (أُرسل بالإيميل)' else '' end);
+  return jsonb_build_object('ok', true, 'emailed', v_sent, 'email', v_email,
+                            'pin', case when v_sent then null else v_pin end);
 end $$;
 
--- إنشاء رموز عشوائية لكل موظف نشط ما عنده رمز (ترجع الرموز مرة وحدة فقط)
+-- إنشاء رموز عشوائية لكل موظف نشط ما عنده رمز (ينرسل بالإيميل، ويرجع للمدير فقط رمز اللي ما انرسل له)
 create or replace function public.admin_generate_missing_pins() returns jsonb
 language plpgsql security definer set search_path = public as $$
 declare r record; v_pin text; v_out jsonb := '[]'::jsonb;
@@ -479,7 +741,11 @@ begin
     v_pin := public._random_pin();
     update public.employees set pin_hash = extensions.crypt(v_pin, extensions.gen_salt('bf', 10)), pin_set_at = now(),
            failed_pins = 0, locked_until = null where job_no = r.job_no;
-    v_out := v_out || jsonb_build_object('jobNo', r.job_no, 'name', r.name, 'pin', v_pin);
+    if public._send_credentials(r.job_no, v_pin) then
+      v_out := v_out || jsonb_build_object('jobNo', r.job_no, 'name', r.name, 'emailed', true);
+    else
+      v_out := v_out || jsonb_build_object('jobNo', r.job_no, 'name', r.name, 'emailed', false, 'pin', v_pin);
+    end if;
   end loop;
   if jsonb_array_length(v_out) > 0 then
     insert into public.security_log (msg) values ('تم إنشاء رموز سرية لـ ' || jsonb_array_length(v_out) || ' موظف');
@@ -532,7 +798,8 @@ revoke all on function public._session_emp(text)            from public, anon, a
 revoke all on function public._token()                      from public, anon, authenticated;
 revoke all on function public._random_pin()                 from public, anon, authenticated;
 revoke all on function public._client_ip()                  from public, anon, authenticated;
-revoke all on function public.admin_set_pin(text, text)               from public, anon;
+revoke all on function public.admin_reset_pin(text)                   from public, anon;
+revoke all on function public.admin_send_welcome(text)                from public, anon;
 revoke all on function public.admin_generate_missing_pins()           from public, anon;
 revoke all on function public.admin_unlock_employee(text)             from public, anon;
 revoke all on function public.admin_revoke_sessions(text)             from public, anon;
@@ -558,9 +825,10 @@ create policy "invoices admin delete" on storage.objects for delete to authentic
 -- ───────────── فتح الدوال للموقع (Data API) ─────────────
 grant usage on schema public to anon, authenticated;
 grant execute on function public.lookup_employee(text, text)              to anon, authenticated;
-grant execute on function public.employee_login(text, text, text)         to anon, authenticated;
+grant execute on function public.employee_login(text, text, text, text)   to anon, authenticated;
 grant execute on function public.resume_session(text)                     to anon, authenticated;
 grant execute on function public.end_session(text)                        to anon, authenticated;
+grant execute on function public.verify_otp(text, text, text)             to anon, authenticated;
 grant execute on function public.create_upload(text, text, bigint, text)  to anon, authenticated;
 grant execute on function public.submit_invoice(text, text, text, text, text, text, text) to anon, authenticated;
 grant execute on function public.upload_slot_ok(text)                     to anon, authenticated;
@@ -568,7 +836,9 @@ grant execute on function public.is_admin()                               to ano
 grant execute on function public.admin_setup_needed()                     to authenticated;
 grant execute on function public.claim_admin(text)                        to authenticated;
 grant execute on function public.admin_months()                           to authenticated;
-grant execute on function public.admin_set_pin(text, text)                to authenticated;
+grant execute on function public.admin_reset_pin(text)                    to authenticated;
+grant execute on function public.admin_send_welcome(text)                 to authenticated;
+grant execute on function public.request_otp(text, text)                  to anon, authenticated;
 grant execute on function public.admin_generate_missing_pins()            to authenticated;
 grant execute on function public.admin_unlock_employee(text)              to authenticated;
 grant execute on function public.admin_revoke_sessions(text)              to authenticated;
@@ -578,26 +848,52 @@ revoke all on public.invoices, public.security_log from anon;
 grant select, insert, update, delete on public.invoices, public.security_log to authenticated;
 grant usage, select on sequence public.security_log_id_seq to authenticated;
 
--- الموظفين: الإدارة تشوف كل شيء ما عدا الرمز المشفّر، والرمز ما يتغير إلا عن طريق admin_set_pin
+-- الموظفين: الإدارة تشوف كل شيء ما عدا الرمز المشفّر، والرمز ما يتغير إلا عن طريق admin_reset_pin
 revoke all on public.employees from anon, authenticated;
-grant select (job_no, name, dept, active, created_at, updated_at, pin_set_at, failed_pins, locked_until)
+grant select (job_no, name, dept, active, created_at, updated_at, pin_set_at, failed_pins, locked_until, email)
   on public.employees to authenticated;
-grant insert (job_no, name, dept, active) on public.employees to authenticated;
-grant update (job_no, name, dept, active) on public.employees to authenticated;
+grant insert (job_no, name, dept, active, email) on public.employees to authenticated;
+grant update (job_no, name, dept, active, email) on public.employees to authenticated;
 grant delete on public.employees to authenticated;
 
 -- الجداول الداخلية: ممنوعة تماماً من الموقع
-revoke all on public.emp_sessions, public.upload_slots, public.rate_limits, public.month_seq, public.admins, public.app_config
+revoke all on public.emp_sessions, public.upload_slots, public.rate_limits, public.month_seq, public.admins, public.app_config,
+              public.emp_otps
   from anon, authenticated;
+
+-- الدوال الداخلية للإيميل: ممنوعة من الموقع
+revoke execute on function public._send_mail(jsonb), public._issue_otp(public.employees, text),
+  public._send_credentials(text, text), public._mailer_ready() from public, anon, authenticated;
 
 notify pgrst, 'reload schema';
 
 -- ───────────── النتيجة ─────────────
 select
-  'تم تجهيز قاعدة البيانات (الإصدار 3) ✓' as result,
+  'تم تجهيز قاعدة البيانات (الإصدار 4) ✓' as result,
   case when exists (select 1 from public.admins)
        then 'المسؤول مفعّل مسبقاً ✓'
        else (select value from public.app_config where key = 'admin_setup_code') end as admin_setup_code,
   (select count(*) from public.employees where pin_hash is null) as employees_without_pin,
   exists (select 1 from storage.buckets where id = 'invoices') as storage_ok,
-  has_function_privilege('anon', 'public.employee_login(text, text, text)', 'execute') as api_ok;
+  has_function_privilege('anon', 'public.employee_login(text, text, text, text)', 'execute') as api_ok,
+  (select value from public.app_config where key = 'otp_email') as otp_email,
+  (select value from public.app_config where key = 'mailer_secret') as mailer_secret,
+  coalesce((select value from public.app_config where key = 'mailer_url'), '⚠️ لم يُضبط — شوف آخر الملف') as mailer_url;
+
+-- ═══════════════════════════════════════════════════════════════════════
+--  ربط إرسال الإيميل (مرة وحدة، بعد نشر Mailer.gs):
+--  انسخ السطر التالي في New query، وحط رابط /exec مكان الرابط، ثم Run
+--
+--  insert into public.app_config (key, value) values ('mailer_url', 'https://script.google.com/macros/s/XXXX/exec')
+--  on conflict (key) do update set value = excluded.value;
+--
+--  إيميل الإدارة (يوصله رمز التحقق للموظف اللي ما عنده إيميل):
+--  update public.app_config set value = 'name@example.com' where key = 'otp_email';
+--
+--  اسم الشركة وشعارها في الإيميلات:
+--  update public.app_config set value = 'اسم شركتك' where key = 'company_name';
+--  update public.app_config set value = 'https://…/logo.png' where key = 'logo_url';
+--
+--  إيقاف كل الإيميلات (الدخول يرجع للرمز السري فقط):
+--  delete from public.app_config where key = 'mailer_url';
+-- ═══════════════════════════════════════════════════════════════════════

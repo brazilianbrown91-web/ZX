@@ -1,0 +1,1446 @@
+{
+  "name": "AI Agents Hub — Email · Reports · Sheets",
+  "nodes": [
+    {
+      "id": "f4d3e75b-ca00-47a4-9b29-85236d3e75b2",
+      "name": "Webhook · AI Hub",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        400
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "ai-hub",
+        "responseMode": "responseNode",
+        "options": {
+          "allowedOrigins": "*"
+        }
+      },
+      "webhookId": "815d0052-e65a-479e-a07c-d0a120062985"
+    },
+    {
+      "id": "2f261489-93cc-431c-8f2c-728b41a0c439",
+      "name": "Gateway · Auth & Router",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        400
+      ],
+      "parameters": {
+        "jsCode": "// ================== ⚙️ إعدادات النظام — عدّل هنا ==================\nconst CONFIG = {\n  ADMIN_USER: 'admin',                 // اسم دخول الأدمن\n  ADMIN_PASS: 'CHANGE_ME',             // ⚠️ ضع كلمة مرور قوية\n  ACCESS_KEY: 'CHANGE_ME_LONG_RANDOM_KEY',        // مفتاح الجلسة (سلسلة عشوائية طويلة)\n  API_BASE: 'https://api.openai.com/v1',\n  MODEL: 'gpt-4.1',                    // أي نموذج يدعم Structured Outputs\n  TELEGRAM_CHAT_ID: '-5598051868',     // جروب التيليجرام للوكلاء الثلاثة\n  COMPANY_NAME: 'شركتي',\n  SIGNATURE: 'مع خالص التحية،\\nفريق الإدارة التنفيذية',\n  CURRENCY: 'ر.س',\n};\n// ====================================================================\n\nconst req = $input.first().json;\nconst b = req.body && typeof req.body === 'object' ? req.body : {};\nconst route = String(b.route || '');\nconst cfg = { API_BASE: CONFIG.API_BASE, MODEL: CONFIG.MODEL, TELEGRAM_CHAT_ID: CONFIG.TELEGRAM_CHAT_ID,\n  COMPANY_NAME: CONFIG.COMPANY_NAME, SIGNATURE: CONFIG.SIGNATURE, CURRENCY: CONFIG.CURRENCY };\nconst respond = (code, response) => [{ json: { route: 'respond', code, response } }];\nconst clip = (v, n) => (typeof v === 'string' ? v.slice(0, n) : '');\n\nif (String(CONFIG.ADMIN_PASS).startsWith('CHANGE_ME') || String(CONFIG.ACCESS_KEY).startsWith('CHANGE_ME'))\n  return respond(503, { ok: false, error: 'النظام غير مهيأ: غيّر ADMIN_PASS و ACCESS_KEY في عقدة Gateway داخل n8n' });\nif (route === 'login') {\n  const ok = typeof b.username === 'string' && typeof b.password === 'string' &&\n    b.username.trim() === CONFIG.ADMIN_USER && b.password === CONFIG.ADMIN_PASS;\n  return ok\n    ? respond(200, { ok: true, token: CONFIG.ACCESS_KEY, name: CONFIG.ADMIN_USER, company: CONFIG.COMPANY_NAME })\n    : respond(401, { ok: false, error: 'اسم المستخدم أو كلمة المرور غير صحيحة' });\n}\nif (!b.token || b.token !== CONFIG.ACCESS_KEY) return respond(401, { ok: false, error: 'انتهت الجلسة، سجّل الدخول من جديد' });\nif (route === 'ping') return respond(200, { ok: true, company: CONFIG.COMPANY_NAME, model: CONFIG.MODEL });\n\nconst ROUTES = ['email_fetch', 'email_triage', 'email_draft', 'email_send', 'report', 'sheet'];\nif (!ROUTES.includes(route)) return respond(400, { ok: false, error: 'مسار غير معروف: ' + route });\n\nconst e = b.email && typeof b.email === 'object' ? b.email : {};\nconst email = {\n  from: clip(e.from, 300), to: clip(e.to, 300), subject: clip(e.subject, 500), body: clip(e.body, 20000),\n  thread: clip(e.thread, 15000), date: clip(e.date, 60), message_id: clip(e.message_id, 200), thread_id: clip(e.thread_id, 200),\n};\nconst draft = b.draft && typeof b.draft === 'object'\n  ? { to: clip(b.draft.to, 300), subject: clip(b.draft.subject, 500), body: clip(b.draft.body, 20000),\n      message_id: clip(b.draft.message_id, 200), thread_id: clip(b.draft.thread_id, 200) }\n  : null;\nreturn [{ json: {\n  route, source: 'webhook', _cfg: cfg, email, draft, approved: b.approved === true,\n  limit: Math.min(Math.max(parseInt(b.limit, 10) || 10, 1), 25),\n  input: b.input && typeof b.input === 'object' ? b.input : {},\n} }];\n"
+      },
+      "notes": "⚙️ الإعدادات هنا: كلمة المرور، النموذج، جروب التيليجرام",
+      "notesInFlow": true
+    },
+    {
+      "id": "415edd3b-17d2-46cc-8dbc-be3eed29b11d",
+      "name": "Route",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        440,
+        400
+      ],
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                },
+                "conditions": [
+                  {
+                    "id": "585cca78-c778-4042-a5be-7bf846a127b7",
+                    "leftValue": "={{ $json.route }}",
+                    "rightValue": "respond",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "respond"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                },
+                "conditions": [
+                  {
+                    "id": "69a5ddc4-1269-4c8e-88f8-3c4a59267361",
+                    "leftValue": "={{ $json.route }}",
+                    "rightValue": "email_fetch",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "email_fetch"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                },
+                "conditions": [
+                  {
+                    "id": "40f343a1-f3d6-4080-bbf7-c2ab46659379",
+                    "leftValue": "={{ $json.route }}",
+                    "rightValue": "email_triage",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "email_triage"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                },
+                "conditions": [
+                  {
+                    "id": "239ef9e3-a768-469f-a7e8-55f74c04d199",
+                    "leftValue": "={{ $json.route }}",
+                    "rightValue": "email_draft",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "email_draft"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                },
+                "conditions": [
+                  {
+                    "id": "4e0b88dd-8129-491b-bbf0-a13a3741723c",
+                    "leftValue": "={{ $json.route }}",
+                    "rightValue": "email_send",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "email_send"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                },
+                "conditions": [
+                  {
+                    "id": "7acd9bce-320f-4369-ac12-b264e59277de",
+                    "leftValue": "={{ $json.route }}",
+                    "rightValue": "report",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "report"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                },
+                "conditions": [
+                  {
+                    "id": "373ea915-7467-47cb-ae20-47012bdcfe2c",
+                    "leftValue": "={{ $json.route }}",
+                    "rightValue": "sheet",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "sheet"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "b9563b3d-b6d6-4c50-9414-7c454338432b",
+      "name": "Respond · Direct",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        700,
+        0
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($json.response) }}",
+        "options": {
+          "responseCode": "={{ $json.code }}"
+        }
+      }
+    },
+    {
+      "id": "7f46897f-da76-48c7-827c-b15f8d56a204",
+      "name": "Gmail · Get Unread",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        700,
+        160
+      ],
+      "parameters": {
+        "operation": "getAll",
+        "limit": "={{ $json.limit }}",
+        "simple": false,
+        "filters": {
+          "labelIds": [
+            "INBOX"
+          ],
+          "readStatus": "unread"
+        },
+        "options": {}
+      },
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true
+    },
+    {
+      "id": "3929f686-2666-46c8-b403-a45ff925aeff",
+      "name": "Email · Format Inbox",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        920,
+        160
+      ],
+      "parameters": {
+        "jsCode": "const items = $input.all().map((i) => i.json);\nif (items.length === 1 && items[0].route && items[0]._cfg) {\n  return [{ json: { response: { ok: false, error: 'Gmail غير مربوط بعد — اربط حساب Gmail في n8n وفعّل عقدة Gmail · Get Unread. تقدر تلصق الرسالة يدوياً الحين.' } } }];\n}\nif (items.length === 1 && items[0].error) {\n  return [{ json: { response: { ok: false, error: 'تعذّر قراءة Gmail: ' + String(items[0].error.message || items[0].error).slice(0, 200) } } }];\n}\nconst pick = (v) => (v && typeof v === 'object' ? v.text || (v.value && v.value[0] && v.value[0].address) || '' : v || '');\nconst list = items.filter((m) => m && (m.id || m.threadId)).map((m) => ({\n  message_id: m.id || '', thread_id: m.threadId || '', from: pick(m.from) || m.From || '', to: pick(m.to) || m.To || '',\n  subject: m.subject || m.Subject || '(بدون موضوع)', date: m.date || '',\n  body: String(m.text || m.textPlain || m.snippet || '').slice(0, 20000), snippet: String(m.snippet || m.text || '').slice(0, 160),\n}));\nreturn [{ json: { response: { ok: true, data: { emails: list } } } }];\n"
+      }
+    },
+    {
+      "id": "7aabf06d-907d-407c-9d0d-69b127a74a41",
+      "name": "Respond · Inbox",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1140,
+        160
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($json.response) }}",
+        "options": {}
+      }
+    },
+    {
+      "id": "7833cb19-0634-449b-99a5-c96606020574",
+      "name": "Email · Build",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        700,
+        360
+      ],
+      "parameters": {
+        "jsCode": "// يجلب البرومبت والمخطط من GitHub (تحديثهما هناك يحدّث الوكيل فوراً)\nconst BASE = 'https://raw.githubusercontent.com/brazilianbrown91-web/ZX/main/ai-agents-hub/';\nconst fetchText = async (p) => {\n  const r = await this.helpers.httpRequest({ method: 'GET', url: BASE + p + '?v=' + Math.floor(Date.now() / 300000), json: false, timeout: 20000 });\n  return typeof r === 'string' ? r : JSON.stringify(r);\n};\nconst SYSTEM = await fetchText('prompts/email-agent.md');\nconst SCHEMA = JSON.parse(await fetchText('schemas/email-agent.schema.json'));\nreturn $input.all().map(({ json: j }) => {\n  const e = j.email || {}; const c = j._cfg;\n  const user = [\n    'received_at: ' + (e.date || '[MISSING_DATA]'),\n    'company_context: الشركة ' + c.COMPANY_NAME + '. لا توجد سياسات أسعار أو خصومات معتمدة ما لم تُذكر في المحادثة.',\n    'signature:\\n' + c.SIGNATURE, '',\n    '=== الرسالة الواردة ===',\n    'From: ' + (e.from || '[MISSING_DATA]'), 'To: ' + (e.to || ''), 'Subject: ' + (e.subject || '(بدون موضوع)'), '',\n    e.body || '[MISSING_DATA: نص الرسالة فارغ]', '',\n    '=== سياق المحادثة السابق ===', e.thread || 'لا يوجد',\n  ].join('\\n');\n  return { json: { ...j, payload: {\n    model: c.MODEL, temperature: 0.2, max_completion_tokens: 4000,\n    messages: [{ role: 'system', content: SYSTEM }, { role: 'user', content: user }],\n    response_format: { type: 'json_schema', json_schema: { name: 'email_agent', strict: true, schema: SCHEMA } },\n  } } };\n});\n"
+      },
+      "notes": "System Prompt + JSON Schema لوكيل البريد",
+      "notesInFlow": true
+    },
+    {
+      "id": "cee128c9-f822-4f9f-8d0c-6233c724d8af",
+      "name": "OpenAI · Email",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        920,
+        360
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json._cfg.API_BASE }}/chat/completions",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "openAiApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.payload) }}",
+        "options": {
+          "timeout": 240000
+        }
+      },
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 3000
+    },
+    {
+      "id": "8a08dec9-9c01-48ea-951c-19cfd4c5bf99",
+      "name": "Email · Parse",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1140,
+        360
+      ],
+      "parameters": {
+        "jsCode": "const esc = (s) => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nconst LBL = { urgent: '🔴 عاجل', follow_up: '🟠 متابعة', info: '🔵 معلومة', ignore: '⚪ تجاهل', fraud: '⛔ احتيال' };\nconst srcAll = $('Email · Build').all();\nreturn $input.all().map(({ json: r }, i) => {\n  const src = srcAll[i] ? srcAll[i].json : srcAll[0].json;\n  let data = null, err = null;\n  if (r.error) err = 'تعذّر الاتصال بالنموذج: ' + (r.error.message || r.error.description || JSON.stringify(r.error)).slice(0, 300);\n  else {\n    const m = r.choices && r.choices[0] && r.choices[0].message;\n    if (!m) err = 'رد فارغ من النموذج';\n    else if (m.refusal) err = 'النموذج رفض الطلب: ' + m.refusal;\n    else { try { data = JSON.parse(m.content); } catch (x) { err = 'مخرجات JSON غير صالحة'; } }\n  }\n  if (data) {\n    data.requires_approval = true;\n    data.confidence = Math.max(0, Math.min(1, Number(data.confidence) || 0));\n    if (data.confidence < 0.7 && !data.escalation.needs_human) {\n      data.escalation = { needs_human: true, level: 'review', reason: data.escalation.reason || 'ثقة الوكيل منخفضة (' + Math.round(data.confidence * 100) + '%)' };\n    }\n    if (data.category === 'fraud') {\n      data.escalation = { needs_human: true, level: 'human_only', reason: data.escalation.reason || 'اشتباه احتيال' };\n    }\n    if (data.escalation.needs_human && data.escalation.level === 'none') data.escalation.level = 'review';\n    if (data.escalation.level === 'human_only') { data.reply.needed = false; data.reply.body = ''; }\n    if (!data.reply.to && src.email.from) { const mm = String(src.email.from).match(/[^\\s<>\"]+@[^\\s<>\"]+/); data.reply.to = mm ? mm[0] : ''; }\n  }\n  const escalate = err ? true : !!data.escalation.needs_human;\n  const e = src.email || {};\n  const telegram_text = err\n    ? '⚠️ <b>وكيل البريد — فشل التحليل</b>\\nالموضوع: ' + esc(e.subject) + '\\nمن: ' + esc(e.from) + '\\nالخطأ: ' + esc(err) + '\\n\\n👤 يلزم تدخل بشري.'\n    : '🚨 <b>وكيل البريد — يحتاج تدخل بشري</b>\\n' +\n      'التصنيف: ' + (LBL[data.category] || data.category) + ' | ' + data.priority + '\\n' +\n      'من: ' + esc(e.from) + '\\nالموضوع: ' + esc(e.subject) + '\\n\\n' +\n      '📝 <b>الملخص:</b> ' + esc(data.summary) + '\\n' +\n      '❗ <b>السبب:</b> ' + esc(data.escalation.reason) + '\\n' +\n      (data.fraud_signals.length ? '🕵️ مؤشرات احتيال: ' + esc(data.fraud_signals.join('، ')) + '\\n' : '') +\n      (data.missing_data.length ? '🧩 بيانات ناقصة: ' + esc(data.missing_data.join('، ')) + '\\n' : '') +\n      '\\nالمستوى: ' + (data.escalation.level === 'human_only' ? 'إنسان فقط — لم تُكتب مسودة' : 'مراجعة المسودة قبل الاعتماد');\n  return { json: {\n    source: src.source, email: e, data, escalate, chat_id: src._cfg.TELEGRAM_CHAT_ID, telegram_text: telegram_text.slice(0, 3900),\n    draft_ready_text: data && data.reply.needed\n      ? '✉️ <b>وكيل البريد — مسودة رد جاهزة للاعتماد</b>\\nإلى: ' + esc(data.reply.to) + '\\nالموضوع: ' + esc(data.reply.subject) + '\\nالتصنيف: ' + (LBL[data.category] || '') + '\\n\\nراجعها في Gmail ← المسودات.'\n      : '',\n    response: err ? { ok: false, error: err } : { ok: true, data, escalated: escalate },\n  } };\n});\n"
+      },
+      "notes": "تحقق + قواعد التصعيد",
+      "notesInFlow": true
+    },
+    {
+      "id": "8ee6c0b9-c88a-42b8-91ad-2e9cdac21296",
+      "name": "Escalate?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        1360,
+        360
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "629911d5-c607-4a94-b1a6-b588d7355fb3",
+              "leftValue": "={{ $json.escalate }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "79fab750-6b61-45d1-b147-e78a5c0c276a",
+      "name": "Telegram · Escalation",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1580,
+        280
+      ],
+      "parameters": {
+        "chatId": "={{ $json.chat_id }}",
+        "text": "={{ $json.telegram_text }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "37c70c2d-2387-422c-be8b-3ffe61af52f0",
+      "name": "From Webhook? (A)",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        1800,
+        280
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "e4d36b6e-e907-46b0-a138-628ed54a0ffc",
+              "leftValue": "={{ $('Email · Parse').item.json.source }}",
+              "rightValue": "webhook",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "9a769e88-3b28-40e2-8f57-d5dc7ce61037",
+      "name": "From Webhook? (B)",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        1580,
+        460
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "e3d5c03d-2720-4d7a-8f44-5970960af339",
+              "leftValue": "={{ $json.source }}",
+              "rightValue": "webhook",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "cd7d4b3c-daff-4e10-a41a-93b6cf3d2bd9",
+      "name": "Respond · Email",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        2040,
+        360
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($('Email · Parse').first().json.response) }}",
+        "options": {}
+      }
+    },
+    {
+      "id": "ae30d0cd-7b15-4102-9575-92f2ff0389f6",
+      "name": "Reply Needed?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        1800,
+        560
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "d62d9a1f-60b5-4582-a448-8db5aceda811",
+              "leftValue": "={{ $json.data.reply.needed }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "8a544361-1000-48c4-af30-9f99d3869588",
+      "name": "Gmail · Auto Draft",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        2040,
+        560
+      ],
+      "parameters": {
+        "resource": "draft",
+        "operation": "create",
+        "subject": "={{ $json.data.reply.subject }}",
+        "emailType": "text",
+        "message": "={{ $json.data.reply.body }}",
+        "options": {
+          "threadId": "={{ $json.email.thread_id }}",
+          "sendTo": "={{ $json.data.reply.to }}"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "67293f55-9b40-4df5-b050-142704993001",
+      "name": "Telegram · Draft Ready",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        2260,
+        560
+      ],
+      "parameters": {
+        "chatId": "={{ $('Email · Parse').item.json.chat_id }}",
+        "text": "={{ $('Email · Parse').item.json.draft_ready_text }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "2741fc47-9725-4433-977d-12fd7c1e81d5",
+      "name": "Gmail Trigger · Auto (فعّلني)",
+      "type": "n8n-nodes-base.gmailTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        220,
+        760
+      ],
+      "parameters": {
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyX",
+              "value": 10,
+              "unit": "minutes"
+            }
+          ]
+        },
+        "simple": false,
+        "filters": {
+          "labelIds": [
+            "INBOX"
+          ],
+          "readStatus": "unread"
+        },
+        "options": {}
+      },
+      "disabled": true,
+      "notes": "وضع تلقائي: يقرأ الجديد كل 10 دقائق، يصعّد المعقد لتيليجرام، ويحفظ مسودات فقط",
+      "notesInFlow": true
+    },
+    {
+      "id": "d3e81a4d-3bb7-4fa3-bcb1-918f55d0788a",
+      "name": "Auto · Normalize",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        460,
+        760
+      ],
+      "parameters": {
+        "jsCode": "// ================== ⚙️ إعدادات النظام — عدّل هنا ==================\nconst CONFIG = {\n  ADMIN_USER: 'admin',                 // اسم دخول الأدمن\n  ADMIN_PASS: 'CHANGE_ME',             // ⚠️ ضع كلمة مرور قوية\n  ACCESS_KEY: 'CHANGE_ME_LONG_RANDOM_KEY',        // مفتاح الجلسة (سلسلة عشوائية طويلة)\n  API_BASE: 'https://api.openai.com/v1',\n  MODEL: 'gpt-4.1',                    // أي نموذج يدعم Structured Outputs\n  TELEGRAM_CHAT_ID: '-5598051868',     // جروب التيليجرام للوكلاء الثلاثة\n  COMPANY_NAME: 'شركتي',\n  SIGNATURE: 'مع خالص التحية،\\nفريق الإدارة التنفيذية',\n  CURRENCY: 'ر.س',\n};\n// ====================================================================\n\n// يحوّل رسائل Gmail Trigger إلى نفس شكل مدخلات الويب هوك\nconst cfg = { API_BASE: CONFIG.API_BASE, MODEL: CONFIG.MODEL, TELEGRAM_CHAT_ID: CONFIG.TELEGRAM_CHAT_ID,\n  COMPANY_NAME: CONFIG.COMPANY_NAME, SIGNATURE: CONFIG.SIGNATURE, CURRENCY: CONFIG.CURRENCY };\nreturn $input.all().map(({ json: m }) => {\n  const from = (m.from && (m.from.text || (m.from.value && m.from.value[0] && m.from.value[0].address))) || m.From || '';\n  const to = (m.to && m.to.text) || m.To || '';\n  return { json: { route: 'email_triage', source: 'auto', _cfg: cfg, email: {\n    from: String(from).slice(0, 300), to: String(to).slice(0, 300), subject: String(m.subject || m.Subject || '').slice(0, 500),\n    body: String(m.text || m.textPlain || m.snippet || '').slice(0, 20000), thread: '',\n    date: String(m.date || '').slice(0, 60), message_id: m.id || '', thread_id: m.threadId || '' } } };\n});\n"
+      },
+      "notes": "⚙️ نسخة إعدادات للوضع التلقائي",
+      "notesInFlow": true
+    },
+    {
+      "id": "34a7369c-44d0-4c0d-acf6-cead7f508e07",
+      "name": "Email · Approval Guard",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        700,
+        900
+      ],
+      "parameters": {
+        "jsCode": "// حارس الاعتماد البشري: لا إرسال ولا مسودة بدون بيانات مكتملة\nconst j = $input.first().json; const d0 = j.draft || {};\nconst d = { to: String(d0.to || ''), subject: String(d0.subject || ''), body: String(d0.body || ''), message_id: String(d0.message_id || ''), thread_id: String(d0.thread_id || '') };\nconst errors = [];\nif (!d.to || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(d.to.replace(/.*<|>.*/g, '').trim())) errors.push('بريد المستلم غير صالح');\nif (!d.subject) errors.push('الموضوع فارغ');\nif (!d.body || d.body.trim().length < 5) errors.push('نص الرد فارغ');\nif (j.route === 'email_send') {\n  if (j.approved !== true) errors.push('الإرسال يتطلب اعتماداً صريحاً من الأدمن');\n  if (/\\[MISSING_DATA/i.test(d.body)) errors.push('المسودة تحتوي [MISSING_DATA] — أكمل البيانات قبل الإرسال');\n}\nconst to = d.to.replace(/.*<|>.*/g, '').trim();\nreturn [{ json: { ...j, draft: { ...d, to }, valid: errors.length === 0, has_message: !!d.message_id,\n  log_text: '✅ <b>وكيل البريد — تم الإرسال بعد اعتماد الأدمن</b>\\nإلى: ' + to.replace(/</g, '&lt;') + '\\nالموضوع: ' + String(d.subject).replace(/</g, '&lt;'),\n  response: errors.length ? { ok: false, error: errors.join(' • ') } : null } }];\n"
+      },
+      "notes": "لا إرسال بدون اعتماد + منع [MISSING_DATA]",
+      "notesInFlow": true
+    },
+    {
+      "id": "e5301392-1bd9-4df0-b8ac-e214df30f53f",
+      "name": "Valid?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        920,
+        900
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "5d8a133f-61f5-4c56-b3c6-eeaa943ecdef",
+              "leftValue": "={{ $json.valid }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "5cc1f41f-0f4f-415d-9a52-cb4cab97681c",
+      "name": "Respond · Guard Error",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1140,
+        1060
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($json.response) }}",
+        "options": {
+          "responseCode": "={{ 400 }}"
+        }
+      }
+    },
+    {
+      "id": "f687c2f9-e2e3-450a-bcbd-6c82f2877800",
+      "name": "Is Send?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        1140,
+        900
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "312489fd-f7a7-4d59-b5ac-ec8c335e71a5",
+              "leftValue": "={{ $json.route }}",
+              "rightValue": "email_send",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "ae18efdf-2fea-4a7c-92fa-c6014424a6a1",
+      "name": "Has Thread?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        1360,
+        840
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "675f30ad-f802-4533-aa18-18b62e42bb4a",
+              "leftValue": "={{ $json.has_message }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "963ef202-bd9c-4e77-91e1-bee28fdf478f",
+      "name": "Gmail · Reply",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        1580,
+        780
+      ],
+      "parameters": {
+        "operation": "reply",
+        "messageId": "={{ $json.draft.message_id }}",
+        "emailType": "text",
+        "message": "={{ $json.draft.body }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "1d3745a2-8009-4565-ad29-13a932df8746",
+      "name": "Gmail · Send",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        1580,
+        900
+      ],
+      "parameters": {
+        "sendTo": "={{ $json.draft.to }}",
+        "subject": "={{ $json.draft.subject }}",
+        "emailType": "text",
+        "message": "={{ $json.draft.body }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "94d3ef38-759a-456b-adfd-054568c94de2",
+      "name": "Gmail · Create Draft",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        1580,
+        1020
+      ],
+      "parameters": {
+        "resource": "draft",
+        "operation": "create",
+        "subject": "={{ $json.draft.subject }}",
+        "emailType": "text",
+        "message": "={{ $json.draft.body }}",
+        "options": {
+          "threadId": "={{ $json.draft.thread_id }}",
+          "sendTo": "={{ $json.draft.to }}"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "1ad1efd9-1389-43cd-afbd-e701aa371129",
+      "name": "Email · Done",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1800,
+        900
+      ],
+      "parameters": {
+        "jsCode": "const g = $('Email · Approval Guard').first().json;\nconst r = $input.first().json;\nif (r && r.draft && r.valid !== undefined) return [{ json: { response: { ok: false, error: 'Gmail غير مربوط بعد — اربط حساب Gmail في n8n وفعّل عقد Gmail. لم يُرسل شيء.' } } }];\nif (r.error) return [{ json: { response: { ok: false, error: 'فشل Gmail: ' + String(r.error.message || r.error).slice(0, 200) } } }];\nreturn [{ json: { response: { ok: true, data: { action: g.route === 'email_send' ? 'sent' : 'drafted', to: g.draft.to, id: r.id || null } } } }];\n"
+      }
+    },
+    {
+      "id": "36ad63e2-a521-45e8-87f9-963f64f34498",
+      "name": "Respond · Gmail Action",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        2040,
+        900
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($json.response) }}",
+        "options": {}
+      }
+    },
+    {
+      "id": "312757c9-a507-4de9-ac13-480990b95113",
+      "name": "Report · Build",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        700,
+        1240
+      ],
+      "parameters": {
+        "jsCode": "// يجلب البرومبت والمخطط من GitHub (تحديثهما هناك يحدّث الوكيل فوراً)\nconst BASE = 'https://raw.githubusercontent.com/brazilianbrown91-web/ZX/main/ai-agents-hub/';\nconst fetchText = async (p) => {\n  const r = await this.helpers.httpRequest({ method: 'GET', url: BASE + p + '?v=' + Math.floor(Date.now() / 300000), json: false, timeout: 20000 });\n  return typeof r === 'string' ? r : JSON.stringify(r);\n};\nconst SYSTEM = await fetchText('prompts/reports-agent.md');\nconst SCHEMA = JSON.parse(await fetchText('schemas/reports-agent.schema.json'));\nconst j = $input.first().json; const c = j._cfg; const i = j.input || {};\nconst s = (v, n) => (typeof v === 'string' && v.trim() ? v.slice(0, n) : '[MISSING_DATA]');\nconst user = [\n  'نوع الفترة period_type: ' + s(i.period_type, 20),\n  'تسمية الفترة: ' + s(i.period_label, 100),\n  'اسم الشركة: ' + (i.company && i.company.trim() ? i.company.slice(0, 120) : c.COMPANY_NAME),\n  'الجمهور المستهدف: ' + s(i.audience, 200),\n  'القالب/الأسلوب: ' + s(i.template, 100),\n  'لغة التقرير: ' + (i.language === 'en' ? 'en' : 'ar'),\n  'التصنيف: ' + (['public', 'internal', 'confidential'].includes(i.classification) ? i.classification : 'internal'),\n  'العملة الافتراضية إن لم تذكر في البيانات: ' + (i.currency || c.CURRENCY),\n  'الأهداف المعتمدة (إن وجدت):\\n' + (i.targets ? String(i.targets).slice(0, 8000) : '[MISSING_DATA]'),\n  'ملاحظات وسياق إضافي:\\n' + (i.notes ? String(i.notes).slice(0, 6000) : 'لا يوجد'),\n  '', '=== البيانات الخام ===', i.data ? String(i.data).slice(0, 60000) : '[MISSING_DATA: لم تُرفق بيانات]',\n].join('\\n');\nreturn [{ json: { ...j, payload: {\n  model: c.MODEL, temperature: 0.2, max_completion_tokens: 16000,\n  messages: [{ role: 'system', content: SYSTEM }, { role: 'user', content: user }],\n  response_format: { type: 'json_schema', json_schema: { name: 'executive_report', strict: true, schema: SCHEMA } },\n} } }];\n"
+      },
+      "notes": "System Prompt + JSON Schema لوكيل التقارير",
+      "notesInFlow": true
+    },
+    {
+      "id": "505c1a10-0a92-42d1-9c0b-338c3c66ac4f",
+      "name": "OpenAI · Report",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        920,
+        1240
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json._cfg.API_BASE }}/chat/completions",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "openAiApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.payload) }}",
+        "options": {
+          "timeout": 240000
+        }
+      },
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 3000
+    },
+    {
+      "id": "a0609017-2ebe-4e55-a82c-0d4f124ea4f3",
+      "name": "Report · Parse",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1140,
+        1240
+      ],
+      "parameters": {
+        "jsCode": "const src = $('Report · Build').first().json; const r = $input.first().json;\nconst esc = (s) => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nlet data = null, err = null;\nif (r.error) err = 'تعذّر الاتصال بالنموذج: ' + String(r.error.message || JSON.stringify(r.error)).slice(0, 300);\nelse { const m = r.choices && r.choices[0] && r.choices[0].message;\n  if (!m) err = 'رد فارغ من النموذج'; else if (m.refusal) err = 'النموذج رفض الطلب: ' + m.refusal;\n  else { try { data = JSON.parse(m.content); } catch (x) { err = 'مخرجات JSON غير صالحة'; } } }\nconst fixes = [];\nif (data) {\n  data.requires_approval = true;\n  // إعادة حساب الانحراف والحالة حتمياً (لا نثق بحساب النموذج)\n  for (const k of data.kpis) {\n    const a = typeof k.actual === 'number' ? k.actual : null, t = typeof k.target === 'number' ? k.target : null;\n    const v = a !== null && t !== null && t !== 0 ? Math.round(((a - t) / Math.abs(t)) * 1000) / 10 : null;\n    if (v !== k.variance_pct) fixes.push('صُحح انحراف «' + k.name + '» من ' + k.variance_pct + ' إلى ' + v);\n    k.variance_pct = v;\n    if (a === null) k.status = 'no_data';\n    else if (t !== null && t !== 0) {\n      const ratio = k.direction === 'lower_is_better' ? t / (a || 1e-9) : a / t;\n      const st = a === 0 && k.direction === 'lower_is_better' ? 'on_track' : ratio >= 0.98 ? 'on_track' : ratio >= 0.9 ? 'at_risk' : 'off_track';\n      if (st !== k.status) fixes.push('صُححت حالة «' + k.name + '»');\n      k.status = st;\n    }\n    if (typeof k.previous === 'number' && a !== null) k.trend = a > k.previous ? 'up' : a < k.previous ? 'down' : 'flat';\n  }\n  data.data_quality_score = Math.max(0, Math.min(100, Math.round(Number(data.data_quality_score) || 0)));\n  data.system_checks = fixes;\n}\nconst m = data && data.report_meta;\nreturn [{ json: {\n  chat_id: src._cfg.TELEGRAM_CHAT_ID,\n  telegram_text: err ? '⚠️ <b>وكيل التقارير — فشل التوليد</b>\\n' + esc(err)\n    : '📊 <b>وكيل التقارير — تقرير جديد بانتظار الاعتماد</b>\\n' + esc(m.title) + '\\nالفترة: ' + esc(m.period_label) +\n      '\\n\\n💡 ' + esc(data.executive_summary.headline) + '\\n\\nمؤشرات: ' + data.kpis.length + ' | مخاطر: ' + data.risks.length +\n      ' | جودة البيانات: ' + data.data_quality_score + '/100' +\n      (data.missing_data.length ? '\\n🧩 بيانات ناقصة: ' + esc(data.missing_data.map((x) => x.field).join('، ')) : ''),\n  response: err ? { ok: false, error: err } : { ok: true, data },\n} }];\n"
+      },
+      "notes": "إعادة حساب الانحرافات والحالات حتمياً",
+      "notesInFlow": true
+    },
+    {
+      "id": "a3932069-5f61-488f-9afc-715251565e17",
+      "name": "Telegram · Report",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1360,
+        1240
+      ],
+      "parameters": {
+        "chatId": "={{ $json.chat_id }}",
+        "text": "={{ $json.telegram_text }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "51a59303-a830-41f5-9905-19343da03f78",
+      "name": "Respond · Report",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1580,
+        1240
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($('Report · Parse').first().json.response) }}",
+        "options": {}
+      }
+    },
+    {
+      "id": "7c7f1c30-8d1f-4d07-a574-f0ea3b63f5f0",
+      "name": "Sheet · Build",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        700,
+        1440
+      ],
+      "parameters": {
+        "jsCode": "// يجلب البرومبت والمخطط من GitHub (تحديثهما هناك يحدّث الوكيل فوراً)\nconst BASE = 'https://raw.githubusercontent.com/brazilianbrown91-web/ZX/main/ai-agents-hub/';\nconst fetchText = async (p) => {\n  const r = await this.helpers.httpRequest({ method: 'GET', url: BASE + p + '?v=' + Math.floor(Date.now() / 300000), json: false, timeout: 20000 });\n  return typeof r === 'string' ? r : JSON.stringify(r);\n};\nconst SYSTEM = await fetchText('prompts/sheets-agent.md');\nconst SCHEMA = JSON.parse(await fetchText('schemas/sheets-agent.schema.json'));\nconst j = $input.first().json; const c = j._cfg; const i = j.input || {};\nconst user = [\n  'نوع المدخل المقترح من المستخدم: ' + (i.kind || 'auto (اكتشفه أنت)'),\n  'المنصة المستهدفة target: ' + (['excel', 'google_sheets', 'both'].includes(i.target) ? i.target : 'both'),\n  'لغة الواجهة locale: ' + (i.language === 'en' ? 'en' : 'ar'),\n  'العملة: ' + (i.currency || c.CURRENCY),\n  'عدد الصفوف المطلوب تجهيزها rows_to_prepare: ' + Math.min(Math.max(parseInt(i.rows, 10) || 200, 20), 2000),\n  'اسم الشركة: ' + c.COMPANY_NAME,\n  '', '=== وصف الاحتياج ===', i.description ? String(i.description).slice(0, 8000) : '[MISSING_DATA: لا يوجد وصف]',\n  '', '=== عينة البيانات (قد تكون فارغة) ===', i.sample ? String(i.sample).slice(0, 40000) : 'لا توجد عينة — لا تخترع بيانات',\n].join('\\n');\nreturn [{ json: { ...j, payload: {\n  model: c.MODEL, temperature: 0.1, max_completion_tokens: 16000,\n  messages: [{ role: 'system', content: SYSTEM }, { role: 'user', content: user }],\n  response_format: { type: 'json_schema', json_schema: { name: 'sheet_builder', strict: true, schema: SCHEMA } },\n} } }];\n"
+      },
+      "notes": "System Prompt + JSON Schema لوكيل الجداول",
+      "notesInFlow": true
+    },
+    {
+      "id": "13464ebb-4e27-4bcd-99a9-a451d527d4e8",
+      "name": "OpenAI · Sheet",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        920,
+        1440
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json._cfg.API_BASE }}/chat/completions",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "openAiApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.payload) }}",
+        "options": {
+          "timeout": 240000
+        }
+      },
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 3000
+    },
+    {
+      "id": "28c5c8bf-b419-4e7f-a5dc-459dc13960f0",
+      "name": "Sheet · Parse",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1140,
+        1440
+      ],
+      "parameters": {
+        "jsCode": "const src = $('Sheet · Build').first().json; const r = $input.first().json;\nconst esc = (s) => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nlet data = null, err = null;\nif (r.error) err = 'تعذّر الاتصال بالنموذج: ' + String(r.error.message || JSON.stringify(r.error)).slice(0, 300);\nelse { const m = r.choices && r.choices[0] && r.choices[0].message;\n  if (!m) err = 'رد فارغ من النموذج'; else if (m.refusal) err = 'النموذج رفض الطلب: ' + m.refusal;\n  else { try { data = JSON.parse(m.content); } catch (x) { err = 'مخرجات JSON غير صالحة'; } } }\n\n// ===== فاحص الصيغ (Formula Linter) =====\nconst KNOWN = new Set(('SUM SUMIFS SUMIF AVERAGE AVERAGEIFS AVERAGEIF COUNT COUNTA COUNTBLANK COUNTIF COUNTIFS MAX MIN MAXIFS MINIFS ROUND ROUNDUP ROUNDDOWN ' +\n  'SUMPRODUCT ABS MOD INT IF IFS IFERROR IFNA AND OR NOT SWITCH XLOOKUP XMATCH INDEX MATCH TRIM CLEAN PROPER UPPER LOWER LEFT RIGHT MID LEN ' +\n  'SUBSTITUTE TEXTJOIN CONCAT CONCATENATE SEARCH FIND EXACT TEXT VALUE TODAY NOW DATE YEAR MONTH DAY EDATE EOMONTH WEEKDAY WEEKNUM ' +\n  'NETWORKDAYS NETWORKDAYS.INTL WORKDAY WORKDAY.INTL ISNUMBER ISBLANK ISERROR ISTEXT UNIQUE FILTER SORT SORTBY LARGE SMALL RANK.EQ RANK ' +\n  'COUNTUNIQUE ROWS COLUMNS ROW COLUMN N T REPT CHAR HYPERLINK LET MEDIAN STDEV.S PERCENTILE.INC YEARFRAC DAYS TRUE FALSE').split(/\\s+/));\nconst BANNED = { INDIRECT: 'متطايرة', OFFSET: 'متطايرة', DATEDIF: 'غير موثقة', VLOOKUP: 'استخدم XLOOKUP' };\nconst colNum = (L) => L.split('').reduce((n, ch) => n * 26 + ch.charCodeAt(0) - 64, 0);\nconst colLetter = (n) => { let s = ''; while (n > 0) { const m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); } return s; };\nconst checks = [];\nconst lint = (f, where, sheet, names) => {\n  if (typeof f !== 'string' || !f.trim()) return;\n  if (!f.startsWith('=')) checks.push({ level: 'error', where, message: 'الصيغة لا تبدأ بـ =' });\n  const noStr = f.replace(/\"[^\"]*\"/g, '\"\"');\n  if ((f.match(/\"/g) || []).length % 2) checks.push({ level: 'error', where, message: 'علامات اقتباس غير متوازنة' });\n  let depth = 0; for (const ch of noStr) { if (ch === '(') depth++; if (ch === ')') depth--; if (depth < 0) break; }\n  if (depth !== 0) checks.push({ level: 'error', where, message: 'أقواس غير متوازنة' });\n  for (const m of noStr.matchAll(/([A-Z][A-Z0-9.]*)\\(/g)) {\n    const fn = m[1].replace(/^_XLFN\\./, '');\n    if (BANNED[fn]) checks.push({ level: 'warning', where, message: 'دالة غير مستحسنة ' + fn + ' (' + BANNED[fn] + ')' });\n    else if (!KNOWN.has(fn)) checks.push({ level: 'warning', where, message: 'دالة غير معروفة للفاحص: ' + fn });\n  }\n  for (const m of noStr.matchAll(/'?([A-Za-z\\u0600-\\u06FF_][\\w\\u0600-\\u06FF ]*)'?!/g)) {\n    if (!names.has(m[1].trim())) checks.push({ level: 'error', where, message: 'مرجع لورقة غير موجودة: ' + m[1] });\n  }\n  if (sheet) {\n    const local = noStr.replace(/'?[A-Za-z\\u0600-\\u06FF_][\\w\\u0600-\\u06FF ]*'?!\\$?[A-Z]{1,3}\\$?\\d*(:\\$?[A-Z]{1,3}\\$?\\d*)?/g, '');\n    for (const m of local.matchAll(/(?<![A-Z_.])\\$?([A-Z]{1,3})\\$?(\\d+|\\{r\\})(?![A-Z(])/g)) {\n      if (colNum(m[1]) > sheet.columns.length && sheet.role !== 'dashboard' && sheet.role !== 'checks' && sheet.role !== 'settings')\n        checks.push({ level: 'warning', where, message: 'مرجع لعمود خارج أعمدة الورقة: ' + m[1] });\n    }\n  }\n};\nif (data) {\n  data.requires_approval = true;\n  const names = new Set(data.sheets.map((s) => s.name));\n  for (const sh of data.sheets) {\n    sh.rows_to_prepare = Math.min(Math.max(Math.round(sh.rows_to_prepare) || 0, 0), 2000);\n    sh.columns.forEach((col, idx) => {\n      const want = colLetter(idx + 1);\n      if (col.letter !== want) { checks.push({ level: 'warning', where: sh.name + '!' + col.letter, message: 'ترتيب الحرف صُحح إلى ' + want }); col.letter = want; }\n      if (col.formula) lint(col.formula, sh.name + '!' + col.letter, sh, names);\n      if (col.type === 'formula' && !col.formula) checks.push({ level: 'error', where: sh.name + '!' + col.letter, message: 'عمود محسوب بلا صيغة' });\n    });\n    sh.sample_rows = sh.sample_rows.map((row) => { const r = row.slice(0, sh.columns.length); while (r.length < sh.columns.length) r.push(''); return r; });\n    for (const sc of sh.summary_cells) lint(sc.formula, sh.name + '!' + sc.cell, null, names);\n    for (const cf of sh.conditional_formats) if (cf.rule === 'expression') lint(cf.formula, sh.name + ' تنسيق ' + cf.range, sh, names);\n  }\n  data.quality_checks = checks;\n}\nconst w = data && data.workbook;\nconst errs = checks.filter((c) => c.level === 'error').length;\nreturn [{ json: {\n  chat_id: src._cfg.TELEGRAM_CHAT_ID,\n  telegram_text: err ? '⚠️ <b>وكيل الجداول — فشل التوليد</b>\\n' + esc(err)\n    : '📗 <b>وكيل الجداول — ملف جديد جاهز للمراجعة</b>\\n' + esc(w.title) + '\\nالأوراق: ' + data.sheets.map((s) => esc(s.name)).join('، ') +\n      '\\nالدوال: ' + data.function_dictionary.length + ' | فحص الصيغ: ' + (errs ? '❌ ' + errs + ' أخطاء' : '✅ سليم') +\n      (data.missing_data.length ? '\\n🧩 ناقص: ' + esc(data.missing_data.slice(0, 5).join('، ')) : ''),\n  response: err ? { ok: false, error: err } : { ok: true, data },\n} }];\n"
+      },
+      "notes": "فاحص الصيغ Formula Linter",
+      "notesInFlow": true
+    },
+    {
+      "id": "5342e3fc-7ecc-439f-a3bf-c3e249fb7bc6",
+      "name": "Telegram · Sheet",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1360,
+        1440
+      ],
+      "parameters": {
+        "chatId": "={{ $json.chat_id }}",
+        "text": "={{ $json.telegram_text }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "a8ce13cf-c733-4c64-9568-a38258cc43d4",
+      "name": "Respond · Sheet",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1580,
+        1440
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($('Sheet · Parse').first().json.response) }}",
+        "options": {}
+      }
+    },
+    {
+      "id": "15dc2702-108a-4259-982e-cd673eb83bea",
+      "name": "دليل سريع",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -40,
+        -260
+      ],
+      "parameters": {
+        "width": 640,
+        "height": 220,
+        "content": "## AI Agents Hub — 3 وكلاء\n1) افتح **Gateway · Auth & Router** وغيّر ADMIN_PASS و COMPANY_NAME\n2) اربط بيانات الاعتماد: OpenAI (3 عقد) · Gmail (5 عقد) · Telegram (5 عقد)\n3) أضف البوت لجروب التيليجرام -5598051868\n4) Activate ← انسخ Production URL للويب هوك إلى إعدادات الموقع"
+      }
+    }
+  ],
+  "connections": {
+    "Webhook · AI Hub": {
+      "main": [
+        [
+          {
+            "node": "Gateway · Auth & Router",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gateway · Auth & Router": {
+      "main": [
+        [
+          {
+            "node": "Route",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route": {
+      "main": [
+        [
+          {
+            "node": "Respond · Direct",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Gmail · Get Unread",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Email · Build",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Email · Approval Guard",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Email · Approval Guard",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Report · Build",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Sheet · Build",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gmail · Get Unread": {
+      "main": [
+        [
+          {
+            "node": "Email · Format Inbox",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Email · Format Inbox": {
+      "main": [
+        [
+          {
+            "node": "Respond · Inbox",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Email · Build": {
+      "main": [
+        [
+          {
+            "node": "OpenAI · Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI · Email": {
+      "main": [
+        [
+          {
+            "node": "Email · Parse",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Email · Parse": {
+      "main": [
+        [
+          {
+            "node": "Escalate?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Escalate?": {
+      "main": [
+        [
+          {
+            "node": "Telegram · Escalation",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "From Webhook? (B)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Telegram · Escalation": {
+      "main": [
+        [
+          {
+            "node": "From Webhook? (A)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "From Webhook? (A)": {
+      "main": [
+        [
+          {
+            "node": "Respond · Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "From Webhook? (B)": {
+      "main": [
+        [
+          {
+            "node": "Respond · Email",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Reply Needed?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reply Needed?": {
+      "main": [
+        [
+          {
+            "node": "Gmail · Auto Draft",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gmail · Auto Draft": {
+      "main": [
+        [
+          {
+            "node": "Telegram · Draft Ready",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gmail Trigger · Auto (فعّلني)": {
+      "main": [
+        [
+          {
+            "node": "Auto · Normalize",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Auto · Normalize": {
+      "main": [
+        [
+          {
+            "node": "Email · Build",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Email · Approval Guard": {
+      "main": [
+        [
+          {
+            "node": "Valid?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Valid?": {
+      "main": [
+        [
+          {
+            "node": "Is Send?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond · Guard Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Send?": {
+      "main": [
+        [
+          {
+            "node": "Has Thread?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Gmail · Create Draft",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has Thread?": {
+      "main": [
+        [
+          {
+            "node": "Gmail · Reply",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Gmail · Send",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gmail · Reply": {
+      "main": [
+        [
+          {
+            "node": "Email · Done",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gmail · Send": {
+      "main": [
+        [
+          {
+            "node": "Email · Done",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gmail · Create Draft": {
+      "main": [
+        [
+          {
+            "node": "Email · Done",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Email · Done": {
+      "main": [
+        [
+          {
+            "node": "Respond · Gmail Action",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Report · Build": {
+      "main": [
+        [
+          {
+            "node": "OpenAI · Report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI · Report": {
+      "main": [
+        [
+          {
+            "node": "Report · Parse",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Report · Parse": {
+      "main": [
+        [
+          {
+            "node": "Telegram · Report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Telegram · Report": {
+      "main": [
+        [
+          {
+            "node": "Respond · Report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sheet · Build": {
+      "main": [
+        [
+          {
+            "node": "OpenAI · Sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI · Sheet": {
+      "main": [
+        [
+          {
+            "node": "Sheet · Parse",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sheet · Parse": {
+      "main": [
+        [
+          {
+            "node": "Telegram · Sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Telegram · Sheet": {
+      "main": [
+        [
+          {
+            "node": "Respond · Sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true
+  },
+  "pinData": {},
+  "active": false
+}

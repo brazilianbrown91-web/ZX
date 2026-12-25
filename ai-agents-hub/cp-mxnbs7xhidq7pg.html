@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow,noarchive">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#15134A">
+<title>لوحة التحكم — مركز الوكلاء</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23FF5FA8'/%3E%3Ctext x='32' y='43' font-size='30' text-anchor='middle' fill='white' font-family='Arial' font-weight='700'%3EAI%3C/text%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Baloo+Bhaijaan+2:wght@600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/app.css?v=20261220d">
+<style>
+  .cp-card{max-width:620px;margin:0 auto;padding:28px}
+  .conn{display:flex;align-items:center;gap:16px;padding:18px 20px;border-radius:20px;border:2px solid var(--rim-2);background:#0C0B22;margin-bottom:22px;transition:background .25s,border-color .25s}
+  .conn .orb{width:22px;height:22px;border-radius:50%;flex:none;background:#6E6BA5;box-shadow:0 0 0 6px rgba(110,107,165,.18)}
+  .conn b{display:block;font-family:var(--round);font-size:22px;line-height:1.2}
+  .conn span{font-size:13px;color:var(--muted)}
+  .conn.on{background:rgba(75,227,160,.12);border-color:rgba(75,227,160,.55)}
+  .conn.on .orb{background:#4BE3A0;box-shadow:0 0 0 6px rgba(75,227,160,.22),0 0 22px rgba(75,227,160,.8);animation:beat 1.8s ease-in-out infinite}
+  .conn.on b{color:#7CF2BE}
+  .conn.off{background:rgba(255,107,139,.12);border-color:rgba(255,107,139,.55)}
+  .conn.off .orb{background:#FF5C7F;box-shadow:0 0 0 6px rgba(255,92,127,.22),0 0 22px rgba(255,92,127,.7)}
+  .conn.off b{color:#FF9AB0}
+  .conn.wait .orb{background:#FFD45C;box-shadow:0 0 0 6px rgba(255,212,92,.2);animation:beat 1s ease-in-out infinite}
+  .conn.demo{background:rgba(255,212,92,.1);border-color:rgba(255,212,92,.45)}
+  .conn.demo .orb{background:#FFD45C}
+  .conn.demo b{color:#FFE7A3}
+  @keyframes beat{50%{transform:scale(.8)}}
+  .msg{min-height:22px;font-size:13.5px;margin-top:12px;color:var(--ink-2)}
+  .meta{margin-top:20px;padding-top:16px;border-top:1px solid var(--line);font-size:12.5px;color:var(--faint);display:grid;gap:4px}
+  .meta code{color:var(--pink-2);direction:ltr;display:inline-block}
+</style>
+</head>
+<body>
+<header class="sky" style="padding-bottom:60px">
+  <div class="stars"></div><div class="cloud c1"></div><div class="cloud c2"></div>
+  <nav class="topnav"><a class="pill-btn logo" href="index.html"><span class="dot"></span>مركز الوكلاء</a></nav>
+  <div class="page-hero">
+    <span class="chip-ic"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></span>
+    <div class="puffy sm">الإعدادات</div>
+    <p>ربط الموقع بـ n8n وفحص حالة الاتصال</p>
+  </div>
+</header>
+
+<main class="panel"><div class="panel-in">
+  <form class="card cp-card" id="f" novalidate>
+    <div class="conn wait" id="conn" role="status" aria-live="polite">
+      <span class="orb"></span>
+      <div><b id="cT">جارٍ الفحص…</b><span id="cS">نتحقق من الوصول إلى n8n</span></div>
+    </div>
+
+    <label class="lbl" for="wh">رابط الويب هوك <small>(Production URL من عقدة Webhook · AI Hub)</small></label>
+    <input class="field mono" id="wh" type="url" dir="ltr" placeholder="https://xxxx.app.n8n.cloud/webhook/ai-hub" autocomplete="off">
+
+    <div class="actions" style="margin-top:16px">
+      <button class="btn primary" type="submit">حفظ</button>
+      <button class="btn accent" type="button" id="test">فحص الاتصال</button>
+      <button class="btn" type="button" id="reset">الرابط الافتراضي</button>
+      <button class="btn ghost" type="button" id="demo">وضع تجريبي</button>
+    </div>
+    <div class="msg" id="msg"></div>
+
+    <div class="meta">
+      <span>آخر فحص: <span id="last">—</span></span>
+      <span>الرابط الافتراضي: <code id="def"></code></span>
+      <span>الإعدادات تُحفظ في هذا المتصفح فقط، ولا تحتوي أي كلمة مرور.</span>
+    </div>
+  </form>
+  <p style="text-align:center;margin-top:22px"><a class="btn" href="index.html">الرجوع إلى الموقع ←</a></p>
+</div></main>
+
+<script>
+(function () {
+  var DEFAULT_WEBHOOK = 'https://zyxt.app.n8n.cloud/webhook/ai-hub'; // نفس الرابط في assets/app.js
+  var KEY = 'aihub.settings.v1';
+  var $ = function (id) { return document.getElementById(id); };
+  function load() { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { return {}; } }
+  function current() { var s = load(); return typeof s.webhook === 'string' ? s.webhook : DEFAULT_WEBHOOK; }
+  function save(url) {
+    try { var s = load(); s.webhook = url; localStorage.setItem(KEY, JSON.stringify(s)); sessionStorage.removeItem('aihub.session.v1'); } catch (e) {}
+  }
+  function setState(cls, title, sub) { $('conn').className = 'conn ' + cls; $('cT').textContent = title; $('cS').textContent = sub; }
+
+  var busy = false;
+  function check() {
+    if (busy) return;
+    var url = current();
+    $('last').textContent = new Date().toLocaleTimeString('ar-SA-u-nu-latn');
+    if (!url) { setState('demo', 'وضع تجريبي', 'الموقع غير مربوط بـ n8n — يعرض أمثلة جاهزة'); return; }
+    busy = true; setState('wait', 'جارٍ الفحص…', 'نتحقق من الوصول إلى n8n');
+    var ctrl = window.AbortController ? new AbortController() : null;
+    var timer = setTimeout(function () { if (ctrl) ctrl.abort(); }, 15000);
+    fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ route: 'ping' }), signal: ctrl ? ctrl.signal : undefined })
+      .then(function (r) { return r.text().then(function (t) { return { code: r.status, t: t }; }); })
+      .then(function (x) {
+        var j = null; try { j = JSON.parse(x.t); } catch (e) {}
+        if (j && (j.ok || x.code === 401)) setState('on', 'متصل بـ n8n', 'الـ Workflow مفعّل ويستقبل الطلبات');
+        else if (j && x.code === 503) setState('off', 'غير مهيأ', j.error || 'غيّر ADMIN_PASS و ACCESS_KEY في n8n');
+        else if (x.code === 404) setState('off', 'غير متصل', 'الـ Workflow غير مفعّل (Activate) أو الرابط خطأ');
+        else setState('off', 'غير متصل', 'رد غير متوقع من الخادم (' + x.code + ')');
+      })
+      .catch(function () { setState('off', 'غير متصل', 'تأكد من الرابط وأن الـ Workflow مفعّل (Activate)'); })
+      .then(function () { clearTimeout(timer); busy = false; });
+  }
+
+  $('def').textContent = DEFAULT_WEBHOOK;
+  $('wh').value = current();
+  $('f').onsubmit = function (e) {
+    e.preventDefault();
+    var v = $('wh').value.trim();
+    if (v && !/^https?:\/\/.+/i.test(v)) { $('msg').textContent = 'الرابط يجب أن يبدأ بـ https://'; return; }
+    save(v); $('msg').textContent = 'تم الحفظ ✓ — سجّل الدخول من جديد في الموقع.'; check();
+  };
+  $('test').onclick = check;
+  $('reset').onclick = function () { $('wh').value = DEFAULT_WEBHOOK; save(DEFAULT_WEBHOOK); $('msg').textContent = 'تم الرجوع للرابط الافتراضي ✓'; check(); };
+  $('demo').onclick = function () { $('wh').value = ''; save(''); $('msg').textContent = 'تم التحويل للوضع التجريبي (admin / demo).'; check(); };
+  check();
+  setInterval(check, 30000);
+})();
+</script>
+</body>
+</html>

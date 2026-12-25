@@ -9,6 +9,8 @@
 | `Admin.html` | لوحة الإدارة: مراجعة واعتماد الفواتير، إدارة الموظفين، التصدير CSV، سجل الأمان |
 | `config.js` | إعدادات الاتصال (Supabase أو Apps Script) |
 | `supabase.sql` | قاعدة بيانات Supabase: الجداول + الدوال + الحماية + تخزين المرفقات |
+| `Mailer.gs` | يرسل الإيميلات: رمز الدخول + رسالة الترحيب (Apps Script صغير منفصل) |
+| `welcome-email-preview.html` / `otp-email-preview.html` | معاينة شكل إيميل الترحيب وإيميل رمز التحقق |
 
 ## ✅ المستخدم حالياً: صفحات GitHub + قاعدة بيانات Supabase (الإصدار 3 — مُقوّى أمنياً)
 1. Supabase ← **SQL Editor** ← **New query** ← الصق `supabase.sql` كامل ← **Run** ← **Run this query**.
@@ -32,6 +34,44 @@
 | السجل الأمني | قفل الحسابات، حظر IP، تغيير الرموز، دخول المسؤول، محاولات التفعيل الخاطئة |
 
 > ⚠️ وضع Apps Script والوضع المحلي (بدون إعدادات) **غير مُقوّيين** ومخصصين للتجربة فقط، وما يدعمون الرمز السري.
+
+## 📧 الدخول برمز على الإيميل (الإصدار 4)
+**الموظف يدخل رقمه الوظيفي ← يوصله رمز تحقق (6 أرقام) على إيميله فوراً ← يدخله ← يرفع فاتورته.** ما فيه كلمة مرور.
+
+| متى | لمين | وش فيه |
+|---|---|---|
+| الموظف يدخل رقمه الوظيفي | إيميل الموظف (أو `otp_email` لو ما عنده إيميل) | رمز تحقق 6 أرقام صالح 5 دقائق |
+| المدير يضيف موظف بإيميل (أو يضغط 🔑 ← إعادة رسالة الترحيب) | إيميل الموظف | رقمه الوظيفي + رابط الصفحة |
+
+الإرسال: Supabase ← **pg_net** ← `Mailer.gs` (Apps Script) ← Gmail.
+> لو توقف الإرسال (حذف `mailer_url`)، الصفحة ترجع تلقائياً للرمز السري القديم.
+
+### التفعيل (مرة وحدة)
+1. Supabase ← **SQL Editor** ← الصق `supabase.sql` كامل ← **Run**. انسخ قيمة **mailer_secret** من النتيجة.
+2. [script.google.com](https://script.google.com) ← **New project** ← الصق `Mailer.gs` ← حط السر مكان `SECRET`.
+3. شغّل `testMail()` ← وافق على الصلاحيات ← يوصلك إيميلين تجريبيين (شكلهم في `welcome-email-preview.html` و `otp-email-preview.html`).
+4. **Deploy ← New deployment ← Web app** ← Execute as: **Me** ← Who has access: **Anyone** ← انسخ رابط `/exec`.
+5. Supabase ← SQL Editor ← New query:
+   ```sql
+   insert into public.app_config (key, value) values ('mailer_url', 'https://script.google.com/macros/s/XXXX/exec')
+   on conflict (key) do update set value = excluded.value;
+   ```
+6. لوحة الإدارة ← الموظفين ← ✏️ ← أضف إيميل كل موظف.
+
+| | |
+|---|---|
+| رمز التحقق | مخزّن bcrypt، 5 دقائق، ينحذف بعد الاستخدام، ونفس الرد سواء الرقم الوظيفي موجود أو لا |
+| إعادة الإرسال | بعد 60 ثانية، 5 رموز بالساعة لكل موظف، 15 بالساعة لكل IP، 90 باليوم للنظام |
+| التخمين | 5 رموز خاطئة تقفل الحساب 15 دقيقة (نفس قفل الرمز السري) |
+| Mailer.gs | يرفض أي طلب بدون السر أو أقدم من 5 دقائق. تقدر تحصر الإرسال بنطاق شركتك عن طريق `ALLOWED_DOMAINS` |
+
+- إيميل الإدارة الاحتياطي: `update public.app_config set value = 'name@example.com' where key = 'otp_email';`
+- رابط الصفحة في إيميل البيانات: `update public.app_config set value = 'https://…' where key = 'site_url';`
+- اسم الشركة في الإيميلات: `update public.app_config set value = 'اسم شركتك' where key = 'company_name';`
+- شعار الشركة: استبدل `v2/logo.png` في GitHub (PNG مربع، 192×192 أو أكبر) — أو حط رابط ثاني: `update public.app_config set value = 'https://…/logo.png' where key = 'logo_url';`
+- إيقاف كل الإيميلات: `delete from public.app_config where key = 'mailer_url';`
+- الاستيراد يقبل عمود خامس للإيميل: `الرقم، الاسم، القسم، نشط، الإيميل`
+- حد Gmail المجاني تقريباً 100 إيميل باليوم.
 
 ## بديل (للتجربة فقط): صفحات GitHub + خادم Apps Script
 الموظفين يفتحون رابط GitHub، والبيانات كلها تنحفظ في Google Drive حقك ← تشتغل من أي جهاز.
