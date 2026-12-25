@@ -12,7 +12,7 @@ if (!raw) {
 }
 try {
   const out = await exportVideo(normalizeProject(raw), {
-    renderUrl: process.env.RENDER_URL ?? "http://localhost:5173/",
+    renderUrl: process.env.RENDER_URL ?? "http://127.0.0.1:5173/",
     output: process.argv[2],
     onProgress: (p) => process.stderr.write(`\r${p.message}            `),
   });

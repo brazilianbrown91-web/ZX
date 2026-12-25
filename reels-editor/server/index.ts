@@ -154,7 +154,7 @@ app.post("/api/suggest", (req, res) => {
 const PROD = process.argv.includes("--prod");
 const hasDist = () => PROD && fs.existsSync(path.join(ROOT, "dist/index.html"));
 const renderUrl = () =>
-  process.env.RENDER_URL ?? (hasDist() ? `http://localhost:${API_PORT}/` : "http://localhost:5173/");
+  process.env.RENDER_URL ?? (hasDist() ? `http://127.0.0.1:${API_PORT}/` : "http://127.0.0.1:5173/");
 
 app.post("/api/export", (req, res) => {
   const project = req.body?.project ? normalizeProject(req.body.project) : normalizeProject(readJson(PROJECT_FILE));
@@ -194,7 +194,19 @@ if (hasDist()) {
   app.get(/^(?!\/api|\/media).*/, (_req, res) => res.sendFile(path.join(ROOT, "dist/index.html")));
 }
 
-app.listen(API_PORT, () => {
-  console.log(`🎬 خادم المحرر: http://localhost:${API_PORT}  (مجلد العمل: ${WORKSPACE})`);
+const server = app.listen(API_PORT, "127.0.0.1", () => {
+  console.log(`🎬 خادم المحرر: http://127.0.0.1:${API_PORT}  (مجلد العمل: ${WORKSPACE})`);
   if (!hasDist()) console.log(`   الواجهة (Vite): http://localhost:5173`);
+});
+server.on("error", (e: NodeJS.ErrnoException) => {
+  if (e.code === "EADDRINUSE") {
+    console.error(`\n❌ المنفذ ${API_PORT} مستخدم من برنامج ثاني (غالباً نسخة قديمة من المحرر ما زالت شغالة).`);
+    console.error("   سكّر نوافذ الأوامر الثانية، أو شغّل بمنفذ آخر:  set API_PORT=5190 && npm run dev\n");
+  } else if (e.code === "EACCES") {
+    console.error(`\n❌ ويندوز يمنع استخدام المنفذ ${API_PORT} (محجوز لـ Hyper-V/WSL).`);
+    console.error("   شغّل بمنفذ آخر:  set API_PORT=5190 && npm run dev\n");
+  } else {
+    console.error("\n❌ تعذّر تشغيل خادم المحرر:", e.message, "\n");
+  }
+  process.exit(1);
 });
