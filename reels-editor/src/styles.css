@@ -254,3 +254,11 @@ body.render-mode { background: #000; overflow: hidden; }
 .g-tag { font-size: 38px; font-weight: 900; opacity: .9; }
 .g-arrow { flex: none; display: grid; place-items: center; }
 
+
+/* ---------- نسخة المتصفح ---------- */
+.video-source { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.player-box { position: relative; }
+.dropzone-wrap { margin: auto; display: flex; flex-direction: column; align-items: center; gap: 14px; }
+.dropzone-wrap .dropzone { margin: 0; }
+.banner { position: fixed; top: 56px; left: 50%; transform: translateX(-50%); z-index: 40; border-radius: 8px; background: #3a2a05; color: var(--accent); padding: 6px 14px; font-size: 13px; border-bottom: 1px solid var(--line); }
+.settings-card { width: 480px; align-items: stretch; }

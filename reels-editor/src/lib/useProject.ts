@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { normalizeProject, type Project } from "../../shared/types";
-import { api } from "./api";
+import { requestPersistence, store } from "./store";
 
 export type SaveState = "saved" | "dirty" | "saving" | "error";
 
-/** حالة المشروع + تراجع/إعادة + حفظ تلقائي في project.json */
+/** حالة المشروع + تراجع/إعادة + حفظ تلقائي على الجهاز (IndexedDB) */
 export function useProject() {
   const [project, setProjectState] = useState<Project | null>(null);
-  const [hasVideo, setHasVideo] = useState(false);
+  const [video, setVideoState] = useState<{ blob: Blob; url: string; name: string } | null>(null);
   const [saveState, setSaveState] = useState<SaveState>("saved");
   const [loadError, setLoadError] = useState<string | null>(null);
   const past = useRef<Project[]>([]);
@@ -17,30 +17,23 @@ export function useProject() {
   ref.current = project;
 
   useEffect(() => {
-    // الخادم قد يتأخر في الإقلاع عن الواجهة (خصوصاً على ويندوز) — نعيد المحاولة حتى يجهز
     let cancelled = false;
-    let tries = 0;
-    const load = (): Promise<void> =>
-      api.getProject().then(onLoaded, (e: Error) => {
+    (async () => {
+      try {
+        const [p, v] = await Promise.all([store.loadProject(), store.loadVideo()]);
         if (cancelled) return;
-        tries++;
-        if (tries >= 8) setLoadError(e.message || "تعذّر الاتصال بالخادم");
-        return new Promise<void>((r) => setTimeout(r, Math.min(3000, 500 + tries * 250))).then(() => (cancelled ? undefined : load()));
-      });
-    const onLoaded = (r: Awaited<ReturnType<typeof api.getProject>>) => {
-      if (cancelled) return;
-      setLoadError(null);
-      const p = normalizeProject(r.project);
-      setProjectState(p);
-      setHasVideo(r.hasVideo);
-      loaded.current = true;
-      // مشروع جديد: يُنشأ project.json فوراً (حتى تعمل أوامر CLI مثل npm run export)
-      if (!r.saved) {
-        setSaveState("saving");
-        api.saveProject(p).then(() => setSaveState((s) => (s === "saving" ? "saved" : s)), () => setSaveState("error"));
+        setProjectState(normalizeProject(p));
+        if (v) setVideoState({ ...v, url: URL.createObjectURL(v.blob) });
+        loaded.current = true;
+        requestPersistence();
+      } catch (e) {
+        // التخزين غير متاح (مثلاً وضع التصفح الخاص) — نكمل بمشروع جديد بدون حفظ
+        if (cancelled) return;
+        setLoadError((e as Error).message || "التخزين غير متاح");
+        setProjectState(normalizeProject(null));
+        loaded.current = true;
       }
-    };
-    load();
+    })();
     return () => {
       cancelled = true;
     };
@@ -58,6 +51,15 @@ export function useProject() {
     const next = fn(cur);
     ref.current = next;
     setProjectState(next);
+    setSaveState("dirty");
+  }, []);
+
+  /** استبدال المشروع كاملاً (فتح project.json) */
+  const replace = useCallback((p: Project) => {
+    if (ref.current) past.current.push(ref.current);
+    future.current = [];
+    ref.current = p;
+    setProjectState(p);
     setSaveState("dirty");
   }, []);
 
@@ -86,22 +88,28 @@ export function useProject() {
     if (!ref.current) return;
     setSaveState("saving");
     try {
-      await api.saveProject(ref.current);
-      setSaveState("saved");
+      await store.saveProject(ref.current);
+      setSaveState((s) => (s === "saving" ? "saved" : s));
     } catch {
       setSaveState("error");
     }
   }, []);
 
-  // حفظ تلقائي بعد توقف التعديل
+  const setVideo = useCallback(async (blob: Blob, name: string) => {
+    setVideoState((old) => {
+      if (old) URL.revokeObjectURL(old.url);
+      return { blob, name, url: URL.createObjectURL(blob) };
+    });
+    await store.saveVideo(blob, name);
+  }, []);
+
+  // حفظ تلقائي بعد توقف التعديل (وإعادة المحاولة بعد الفشل)
   useEffect(() => {
     if (!loaded.current || (saveState !== "dirty" && saveState !== "error")) return;
-    // بعد فشل (مثلاً الخادم يعيد التشغيل) نعيد المحاولة تلقائياً
-    const id = setTimeout(save, saveState === "error" ? 3000 : 900);
+    const id = setTimeout(save, saveState === "error" ? 3000 : 700);
     return () => clearTimeout(id);
   }, [project, saveState, save]);
 
-  // تحذير قبل الإغلاق إن لم يُحفظ
   useEffect(() => {
     const h = (e: BeforeUnloadEvent) => {
       if (saveState !== "saved") e.preventDefault();
@@ -110,5 +118,5 @@ export function useProject() {
     return () => window.removeEventListener("beforeunload", h);
   }, [saveState]);
 
-  return { project, loadError, update, checkpoint, undo, redo, save, saveState, hasVideo, setHasVideo };
+  return { project, loadError, video, setVideo, update, replace, checkpoint, undo, redo, save, saveState };
 }

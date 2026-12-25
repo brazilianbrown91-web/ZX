@@ -14,10 +14,9 @@ import "@fontsource/noto-kufi-arabic/700.css";
 import "@fontsource/noto-kufi-arabic/900.css";
 import "./styles.css";
 import App from "./App";
-import RenderView from "./RenderView";
-
-const isRender = new URLSearchParams(location.search).has("render");
 
 createRoot(document.getElementById("root")!).render(
-  isRender ? <RenderView /> : <StrictMode><App /></StrictMode>,
+  <StrictMode>
+    <App />
+  </StrictMode>,
 );

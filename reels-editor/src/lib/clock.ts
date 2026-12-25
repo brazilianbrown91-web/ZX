@@ -12,6 +12,10 @@ export const clock = {
     current = t;
     listeners.forEach((l) => l());
   },
+  /** إعادة الرسم بدون تغيير الزمن */
+  notify() {
+    listeners.forEach((l) => l());
+  },
   subscribe(l: Listener) {
     listeners.add(l);
     return () => listeners.delete(l);

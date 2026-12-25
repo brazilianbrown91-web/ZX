@@ -1,26 +1,50 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { normalizeOverlay, normalizeProject, uid, type Overlay, type OverlayType, type Phrase, type Selection, type TrackKind, type Transcript } from "../shared/types";
-import { api, waitJob, type Job } from "./lib/api";
+import {
+  normalizeOverlay, normalizeProject, uid,
+  type Overlay, type OverlayType, type Phrase, type Project, type Selection, type TrackKind, type Transcript,
+} from "../shared/types";
 import { clock } from "./lib/clock";
 import { useProject } from "./lib/useProject";
+import { downloadBlob, pickFile } from "./lib/store";
+import { DEFAULT_WHISPER, WHISPER_MODELS, transcribe } from "./lib/transcribe";
+import { claudeKey } from "./lib/key";
 import { Player } from "./components/Player";
 import { Timeline } from "./components/Timeline";
 import { SidePanel, newOverlay } from "./components/SidePanel";
 
-type Busy = { kind: Job["kind"]; job?: Job; text: string } | null;
+type Busy = { text: string; progress?: number; message?: string; cancel?: () => void } | null;
+const MODEL_KEY = "reels-editor.whisper-model";
+const mb = (n: number) => `${(n / 1e6).toFixed(0)}MB`;
+
+/** مدة ومقاس الفيديو من المتصفح */
+function probeVideo(url: string): Promise<{ duration: number; width: number; height: number }> {
+  return new Promise((resolve, reject) => {
+    const v = document.createElement("video");
+    v.preload = "metadata";
+    v.onloadedmetadata = () => resolve({ duration: v.duration || 0, width: v.videoWidth, height: v.videoHeight });
+    v.onerror = () => reject(new Error("المتصفح ما يقدر يقرأ هذا الفيديو — جرّب MP4 (H.264)"));
+    v.src = url;
+  });
+}
 
 export default function App() {
-  const { project, loadError, update, checkpoint, undo, redo, save, saveState, hasVideo, setHasVideo } = useProject();
+  const { project, loadError, video, setVideo, update, replace, checkpoint, undo, redo, save, saveState } = useProject();
   const [selection, setSelection] = useState<Selection | null>(null);
   const [playing, setPlaying] = useState(false);
   const [busy, setBusy] = useState<Busy>(null);
-  const [toast, setToast] = useState<{ text: string; kind?: "error" | "ok"; link?: string } | null>(null);
-  const [videoVersion, setVideoVersion] = useState(0);
+  const [toast, setToast] = useState<{ text: string; kind?: "error" | "ok"; link?: { url: string; label: string } } | null>(null);
+  const [showSettings, setShowSettings] = useState(false);
+  const [whisperModel, setWhisperModel] = useState(() => localStorage.getItem(MODEL_KEY) ?? DEFAULT_WHISPER);
+  const [apiKey, setApiKey] = useState(() => claudeKey.get());
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
   const duration = project?.video.duration || videoRef.current?.duration || 0;
-
+  const fail = (e: unknown) => {
+    const m = (e as Error).message;
+    if (m !== "__cancelled__") setToast({ text: m, kind: "error" });
+    else setToast({ text: "أُلغيت العملية" });
+  };
   // ---------- التشغيل ----------
   const seek = useCallback(
     (t: number) => {
@@ -33,12 +57,12 @@ export default function App() {
 
   const togglePlay = useCallback(() => {
     const v = videoRef.current;
-    if (!v || !hasVideo) return;
+    if (!v || !video) return;
     if (v.paused) {
       if (v.ended || clock.get() >= (duration || v.duration) - 0.05) v.currentTime = 0;
       v.play();
     } else v.pause();
-  }, [hasVideo, duration]);
+  }, [video, duration]);
 
   useEffect(() => {
     const v = videoRef.current;
@@ -72,7 +96,7 @@ export default function App() {
       v.removeEventListener("ended", onPause);
       v.removeEventListener("loadedmetadata", onMeta);
     };
-  }, [project?.video.src, videoVersion, hasVideo]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [video?.url]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ---------- عمليات التحرير ----------
   const addElement = useCallback(
@@ -143,132 +167,182 @@ export default function App() {
     return () => window.removeEventListener("keydown", h);
   }, [togglePlay, undo, redo, save, deleteSelection, seek, project?.fps]);
 
-  // ---------- الوظائف على الخادم ----------
-  async function runJob<R>(kind: Job["kind"], text: string, start: () => Promise<Job<R>>): Promise<Job<R> | null> {
-    setBusy({ kind, text });
+  // ---------- العمليات (كلها داخل المتصفح) ----------
+  const onUpload = async (file: File) => {
+    if (!file.type.startsWith("video/") && !/\.(mp4|mov|webm|m4v|mkv)$/i.test(file.name))
+      return setToast({ text: "اختر ملف فيديو", kind: "error" });
+    setBusy({ text: "تجهيز الفيديو…" });
     try {
-      const first = await start();
-      const done = await waitJob<R>(first, (j) => setBusy({ kind, text, job: j as Job }));
-      if (done.status === "error") throw new Error(done.error);
-      if (done.status === "cancelled") {
-        setToast({ text: "أُلغيت العملية" });
-        return null;
-      }
-      return done;
+      const url = URL.createObjectURL(file);
+      const meta = await probeVideo(url).finally(() => URL.revokeObjectURL(url));
+      await setVideo(file, file.name);
+      update((p) => ({ ...p, video: { src: file.name, ...meta } }));
+      seek(0);
+      setToast({ text: "تم تحميل الفيديو. اضغط \"تفريغ\" لاستخراج الكلمات.", kind: "ok" });
     } catch (e) {
-      setToast({ text: (e as Error).message, kind: "error" });
-      return null;
+      fail(e);
     } finally {
       setBusy(null);
     }
-  }
+  };
 
   const doTranscribe = async () => {
-    if (!project) return;
+    if (!project || !video) return;
     if (project.words.length && !confirm("سيتم استبدال الترجمة الحالية بتفريغ جديد. متابعة؟")) return;
-    const done = await runJob<Transcript>("transcribe", "تفريغ الكلام (Whisper)…", () => api.transcribe(project.video.src, project.language));
-    if (!done?.result) return;
-    const t = done.result;
-    update((p) => ({ ...p, language: t.language || p.language, words: t.words.map((w) => ({ ...w, id: uid("w") })) }));
-    setToast({ text: `تم التفريغ: ${t.words.length} كلمة`, kind: "ok" });
+    const title = "تفريغ الكلام (Whisper) داخل المتصفح…";
+    setBusy({ text: title });
+    try {
+      const t = await transcribe(video.blob, { model: whisperModel, language: project.language }, (p) => {
+        if (p.stage === "audio") setBusy({ text: title, message: "قراءة الصوت…" });
+        else if (p.stage === "download")
+          setBusy({ text: title, progress: p.progress / 100, message: `تنزيل النموذج (مرة وحدة فقط) ${mb(p.loaded)} / ${mb(p.total)}` });
+        else if (p.stage === "ready") setBusy({ text: title, message: `النموذج جاهز (${p.device}) — جاري التفريغ…` });
+        else setBusy({ text: title, message: "جاري التفريغ… قد يأخذ دقيقة أو أكثر حسب طول المقطع" });
+      });
+      if (!t.words.length) throw new Error("ما طلع أي كلام من الفيديو. تأكد إن فيه صوت واضح، أو جرّب نموذج أدق من ⚙️ الإعدادات.");
+      update((p) => ({ ...p, words: t.words.map((w) => ({ ...w, id: uid("w") })) }));
+      setToast({ text: `تم التفريغ: ${t.words.length} كلمة`, kind: "ok" });
+    } catch (e) {
+      fail(e);
+    } finally {
+      setBusy(null);
+    }
   };
 
   const doSuggest = async () => {
     if (!project) return;
     if (!project.words.length) return setToast({ text: "فرّغ الفيديو أولاً", kind: "error" });
+    if (!claudeKey.get()) {
+      setShowSettings(true);
+      return setToast({ text: "أضف مفتاح Claude API أولاً", kind: "error" });
+    }
     if ((project.overlays.length || project.phrases.length) && !confirm("سيتم استبدال الرسومات والعبارات الحالية باقتراحات Claude. متابعة؟")) return;
-    const done = await runJob<{ overlays: Overlay[]; phrases: Phrase[] }>("suggest", "Claude يقرأ الكلام ويقترح الرسومات…", () =>
-      api.suggest(project.words, project.language),
-    );
-    if (!done?.result) return;
-    const { overlays, phrases } = done.result;
-    update((p) => ({ ...p, overlays: overlays.map(normalizeOverlay), phrases: normalizeProject({ phrases }).phrases }));
-    setToast({ text: `اقترح Claude ${overlays.length} رسمة و${phrases.length} عبارة`, kind: "ok" });
-  };
-
-  const doImport = async () => {
-    const [t, o, ph] = await Promise.all([
-      api.file<Transcript>("transcript").catch(() => null),
-      api.file<Overlay[]>("overlays").catch(() => null),
-      api.file<Phrase[]>("phrases").catch(() => null),
-    ]);
-    if (!t && !o && !ph) return setToast({ text: "لا توجد ملفات transcript.json / overlays.json في مجلد العمل", kind: "error" });
-    const parts = [t && "الترجمة", o && "الرسومات", ph && "العبارات"].filter(Boolean).join("، ");
-    if (!confirm(`استيراد ${parts} من الملفات واستبدال الموجود؟`)) return;
-    update((p) => ({
-      ...p,
-      ...(t ? { words: t.words.map((w) => ({ ...w, id: uid("w") })), language: t.language || p.language } : {}),
-      ...(o ? { overlays: o.map(normalizeOverlay) } : {}),
-      ...(ph ? { phrases: normalizeProject({ phrases: ph }).phrases } : {}),
-    }));
-  };
-
-  const doExport = async () => {
-    if (!project) return;
-    videoRef.current?.pause();
-    await save();
-    const done = await runJob<{ output: string; url: string }>("export", "تصدير MP4 ‏1080×1920…", () => api.export(project));
-    if (done?.result) setToast({ text: `تم التصدير: ${done.result.output}`, kind: "ok", link: done.result.url });
-  };
-
-  const onUpload = async (file: File) => {
-    setBusy({ kind: "transcribe", text: "رفع الفيديو…" });
+    setBusy({ text: "Claude يقرأ الكلام ويقترح الرسومات…", message: "قد يأخذ حتى دقيقة" });
     try {
-      const r = await api.upload(file);
-      update((p) => ({ ...p, video: { src: r.src, width: r.width, height: r.height, duration: r.duration } }));
-      setHasVideo(true);
-      setVideoVersion((v) => v + 1);
-      seek(0);
-      setToast({ text: "تم رفع الفيديو. اضغط \"تفريغ\" لاستخراج الكلمات.", kind: "ok" });
+      const { suggestOverlays } = await import("./lib/claude");
+      const { overlays, phrases } = await suggestOverlays({ language: project.language, words: project.words });
+      update((p) => ({ ...p, overlays: overlays.map(normalizeOverlay), phrases: normalizeProject({ phrases }).phrases }));
+      setToast({ text: `اقترح Claude ${overlays.length} رسمة و${phrases.length} عبارة`, kind: "ok" });
     } catch (e) {
-      setToast({ text: (e as Error).message, kind: "error" });
+      fail(e);
     } finally {
       setBusy(null);
     }
   };
 
-  if (!project)
-    return (
-      <div className="loading">
-        <div className="spinner" />
-        <div>{loadError ? "لا يوجد اتصال بخادم المحرر — نحاول مرة أخرى…" : "جاري التحميل…"}</div>
-        {loadError && (
-          <div className="muted small" style={{ maxWidth: 460, textAlign: "center", lineHeight: 1.8 }}>
-            تأكد أن نافذة الأوامر اللي شغّلت فيها <code dir="ltr">npm run dev</code> مفتوحة، وما فيها خطأ أحمر في سطور <code dir="ltr">[server]</code>.
-            <br />
-            <code dir="ltr">{loadError}</code>
-          </div>
-        )}
-      </div>
-    );
+  const doExport = async () => {
+    if (!project || !video) return;
+    const { canExport, exportMp4 } = await import("./lib/export");
+    if (!canExport()) return setToast({ text: "التصدير يحتاج Chrome أو Edge (نسخة حديثة) على الكمبيوتر.", kind: "error" });
+    videoRef.current?.pause();
+    await save();
+    const signal = { cancelled: false };
+    const title = "تصدير MP4 ‏1080×1920…";
+    setBusy({ text: title, cancel: () => (signal.cancelled = true) });
+    try {
+      const blob = await exportMp4(
+        project,
+        video.blob,
+        (p) => setBusy({ text: title, progress: p.total ? p.frame / p.total : undefined, message: p.message, cancel: () => (signal.cancelled = true) }),
+        signal,
+      );
+      const name = `reel-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-")}.mp4`;
+      downloadBlob(blob, name);
+      setToast({ text: `تم التصدير (${mb(blob.size)}) — نزل الملف ${name}`, kind: "ok", link: { url: URL.createObjectURL(blob), label: "فتح الفيديو" } });
+    } catch (e) {
+      fail(e);
+    } finally {
+      setBusy(null);
+    }
+  };
 
-  const videoUrl = `/media/${project.video.src}?v=${videoVersion}`;
-  const saveLabel = { saved: "✓ محفوظ", dirty: "● تعديلات", saving: "… يحفظ", error: "✕ فشل الحفظ" }[saveState];
+  /** فتح project.json (أو transcript.json / overlays.json / phrases.json) */
+  const doOpenJson = async () => {
+    const f = await pickFile(".json,application/json");
+    if (!f) return;
+    try {
+      const data = JSON.parse(await f.text());
+      if (Array.isArray(data)) {
+        if (data.length && "text" in data[0]) update((p) => ({ ...p, phrases: normalizeProject({ phrases: data as Phrase[] }).phrases }));
+        else update((p) => ({ ...p, overlays: (data as Partial<Overlay>[]).map(normalizeOverlay) }));
+      } else if (data && Array.isArray(data.words) && !("captionStyle" in data)) {
+        const t = data as Transcript;
+        update((p) => ({ ...p, language: t.language || p.language, words: t.words.map((w) => ({ ...w, id: uid("w") })) }));
+      } else {
+        replace(normalizeProject(data as Project));
+      }
+      setToast({ text: `تم فتح ${f.name}`, kind: "ok" });
+    } catch {
+      setToast({ text: "الملف ليس JSON صالحاً", kind: "error" });
+    }
+  };
+
+  const saveJson = (name: string, data: unknown) =>
+    downloadBlob(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }), name);
+
+  const doSample = async () => {
+    if (project && (project.words.length || project.overlays.length) && !confirm("سيتم استبدال المشروع الحالي بمثال تجريبي. متابعة؟")) return;
+    setBusy({ text: "تحميل المثال…" });
+    try {
+      const get = (f: string) => fetch(`./sample/${f}`).then((r) => (r.ok ? r : Promise.reject(new Error(`تعذّر تحميل ${f}`))));
+      const [blob, t, ov, ph] = await Promise.all([
+        get("reel.mp4").then((r) => r.blob()),
+        get("transcript.json").then((r) => r.json() as Promise<Transcript>),
+        get("overlays.json").then((r) => r.json() as Promise<Partial<Overlay>[]>),
+        get("phrases.json").then((r) => r.json() as Promise<Phrase[]>),
+      ]);
+      const url = URL.createObjectURL(blob);
+      const meta = await probeVideo(url).finally(() => URL.revokeObjectURL(url));
+      await setVideo(blob, "sample.mp4");
+      replace(
+        normalizeProject({
+          ...project,
+          video: { src: "sample.mp4", ...meta },
+          language: t.language,
+          words: t.words.map((w) => ({ ...w, id: uid("w") })),
+          overlays: ov.map(normalizeOverlay),
+          phrases: ph,
+        }),
+      );
+      seek(0);
+    } catch (e) {
+      fail(e);
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  if (!project) return <div className="loading"><div className="spinner" /><div>جاري التحميل…</div></div>;
+
+  const saveLabel = { saved: "✓ محفوظ على جهازك", dirty: "● تعديلات", saving: "… يحفظ", error: "✕ فشل الحفظ" }[saveState];
 
   return (
     <div className="app">
       <header className="topbar">
         <div className="brand">🎬 محرر الريلز</div>
-        <button className="btn" onClick={() => fileRef.current?.click()}>⬆ فيديو</button>
-        <input ref={fileRef} type="file" accept="video/*" hidden onChange={(e) => e.target.files?.[0] && onUpload(e.target.files[0])} />
-        <button className="btn" disabled={!hasVideo || !!busy} onClick={doTranscribe}>🎙 تفريغ</button>
+        <button className="btn" disabled={!!busy} onClick={() => fileRef.current?.click()}>⬆ فيديو</button>
+        <input ref={fileRef} type="file" accept="video/*" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) onUpload(f); }} />
+        <button className="btn" disabled={!video || !!busy} onClick={doTranscribe}>🎙 تفريغ</button>
         <button className="btn accent" disabled={!project.words.length || !!busy} onClick={doSuggest}>✨ اقتراح الرسومات (Claude)</button>
-        <button className="btn ghost" disabled={!!busy} onClick={doImport} title="استيراد transcript.json / overlays.json / phrases.json من مجلد العمل">📥 استيراد</button>
+        <button className="btn ghost" disabled={!!busy} onClick={doOpenJson} title="فتح project.json أو transcript.json أو overlays.json">📂 فتح</button>
+        <button className="btn ghost" disabled={!!busy} onClick={() => saveJson("project.json", project)} title="تنزيل المشروع كامل لتكمل عليه لاحقاً أو على جهاز ثاني">💾 project.json</button>
         <span className="spacer" />
         <button className="btn ghost" onClick={undo} title="تراجع (Ctrl+Z)">↶</button>
         <button className="btn ghost" onClick={redo} title="إعادة (Ctrl+Shift+Z)">↷</button>
-        <span className={`save-state ${saveState}`} onClick={save} title="حفظ (Ctrl+S) — project.json">{saveLabel}</span>
-        <button className="btn primary" disabled={!hasVideo || !!busy} onClick={doExport}>⬇ تصدير MP4</button>
+        <span className={`save-state ${saveState}`} onClick={save} title="يُحفظ تلقائياً في متصفحك (Ctrl+S)">{saveLabel}</span>
+        <button className="btn ghost" onClick={() => setShowSettings(true)} title="الإعدادات: مفتاح Claude ونموذج التفريغ">⚙️</button>
+        <button className="btn primary" disabled={!video || !!busy} onClick={doExport}>⬇ تصدير MP4</button>
       </header>
+      {loadError && <div className="banner">⚠️ التخزين في المتصفح غير متاح ({loadError}) — تعديلاتك ما راح تنحفظ. نزّل project.json قبل ما تسكّر.</div>}
 
       <main className="workspace">
         <SidePanel project={project} selection={selection} update={update} onSelect={setSelection} onSeek={seek} onAdd={addElement} />
         <section className="preview">
-          {hasVideo ? (
+          {video ? (
             <Player
               project={project}
               videoRef={videoRef}
-              videoUrl={videoUrl}
+              videoUrl={video.url}
               duration={duration}
               playing={playing}
               onTogglePlay={togglePlay}
@@ -276,19 +350,22 @@ export default function App() {
               onToggleCaptions={() => update((p) => ({ ...p, captionsEnabled: !p.captionsEnabled }))}
             />
           ) : (
-            <div
-              className="dropzone"
-              onClick={() => fileRef.current?.click()}
-              onDragOver={(e) => e.preventDefault()}
-              onDrop={(e) => {
-                e.preventDefault();
-                const f = e.dataTransfer.files[0];
-                if (f) onUpload(f);
-              }}
-            >
-              <div className="dz-icon">📱</div>
-              <div>اسحب مقطع 9:16 هنا أو اضغط للاختيار</div>
-              <div className="muted small">أو ضع الملف باسم reel.mp4 داخل مجلد workspace</div>
+            <div className="dropzone-wrap">
+              <div
+                className="dropzone"
+                onClick={() => fileRef.current?.click()}
+                onDragOver={(e) => e.preventDefault()}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  const f = e.dataTransfer.files[0];
+                  if (f) onUpload(f);
+                }}
+              >
+                <div className="dz-icon">📱</div>
+                <div>اسحب مقطع 9:16 هنا أو اضغط للاختيار</div>
+                <div className="muted small">الفيديو يبقى على جهازك — ما يُرفع لأي خادم</div>
+              </div>
+              <button className="btn" onClick={doSample}>🧪 جرّب بمثال جاهز</button>
             </div>
           )}
         </section>
@@ -306,22 +383,64 @@ export default function App() {
         onAdd={(k, at) => addElement(k, at)}
       />
 
+      {showSettings && (
+        <div className="busy" onClick={() => setShowSettings(false)}>
+          <div className="busy-card settings-card" onClick={(e) => e.stopPropagation()}>
+            <div className="busy-title">⚙️ الإعدادات</div>
+            <label className="field">
+              <span className="field-label">مفتاح Claude API (لاقتراح الرسومات)</span>
+              <input type="password" dir="ltr" placeholder="sk-ant-..." value={apiKey} onChange={(e) => setApiKey(e.target.value)} />
+              <span className="field-hint">
+                يُحفظ في متصفحك فقط ويُرسل مباشرة إلى api.anthropic.com. تجيبه من console.anthropic.com ← API Keys. لا تستخدم المحرر على جهاز مشترك.
+              </span>
+            </label>
+            <label className="field">
+              <span className="field-label">نموذج التفريغ (Whisper)</span>
+              <select value={whisperModel} onChange={(e) => setWhisperModel(e.target.value)}>
+                {WHISPER_MODELS.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
+              </select>
+              <span className="field-hint">يتنزّل مرة وحدة ويُحفظ في المتصفح. الأدق أبطأ وأكبر.</span>
+            </label>
+            <label className="field">
+              <span className="field-label">لغة الكلام</span>
+              <select value={project.language} onChange={(e) => update((p) => ({ ...p, language: e.target.value }))}>
+                <option value="ar">العربية</option>
+                <option value="en">English</option>
+                <option value="auto">تلقائي</option>
+              </select>
+            </label>
+            <div className="field">
+              <span className="field-label">تنزيل الملفات</span>
+              <div className="row">
+                <button className="mini" onClick={() => saveJson("transcript.json", { language: project.language, words: project.words.map(({ w, start, end }) => ({ w, start, end })) })}>transcript.json</button>
+                <button className="mini" onClick={() => saveJson("overlays.json", project.overlays.map(({ id: _id, ...o }) => o))}>overlays.json</button>
+                <button className="mini" onClick={() => saveJson("phrases.json", project.phrases.map(({ id: _id, ...p }) => p))}>phrases.json</button>
+              </div>
+            </div>
+            <div className="row">
+              <button className="btn primary" onClick={() => {
+                claudeKey.set(apiKey);
+                localStorage.setItem(MODEL_KEY, whisperModel);
+                setShowSettings(false);
+              }}>حفظ</button>
+              <button className="btn" onClick={() => setShowSettings(false)}>إلغاء</button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {busy && (
         <div className="busy">
           <div className="busy-card">
             <div className="spinner" />
             <div className="busy-title">{busy.text}</div>
-            {busy.job?.progress && busy.job.progress.total > 0 && (
+            {busy.progress !== undefined && (
               <div className="progress">
-                <div style={{ width: `${(100 * busy.job.progress.frame) / busy.job.progress.total}%` }} />
+                <div style={{ width: `${Math.round(busy.progress * 100)}%` }} />
               </div>
             )}
-            <div className="busy-log" dir="auto">
-              {busy.job?.progress?.message ?? busy.job?.log.slice(-1)[0] ?? ""}
-            </div>
-            {busy.job && busy.kind === "export" && (
-              <button className="btn danger" onClick={() => api.cancel(busy.job!.id)}>إلغاء</button>
-            )}
+            <div className="busy-log" dir="auto">{busy.message ?? ""}</div>
+            {busy.cancel && <button className="btn danger" onClick={busy.cancel}>إلغاء</button>}
           </div>
         </div>
       )}
@@ -330,7 +449,7 @@ export default function App() {
         <div className={`toast ${toast.kind ?? ""}`} onClick={() => setToast(null)}>
           <span dir="auto">{toast.text}</span>
           {toast.link && (
-            <a href={toast.link} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()}>فتح الفيديو</a>
+            <a href={toast.link.url} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()}>{toast.link.label}</a>
           )}
           <button className="mini">✕</button>
         </div>
