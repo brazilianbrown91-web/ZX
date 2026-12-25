@@ -1,9 +1,9 @@
 import type { Transcript } from "../../shared/types";
 
 export const WHISPER_MODELS = [
-  { id: "onnx-community/whisper-base_timestamped", label: "سريع (base · ~150MB)" },
-  { id: "onnx-community/whisper-small_timestamped", label: "متوازن (small · ~400MB) — مُستحسن للعربي" },
-  { id: "onnx-community/whisper-large-v3-turbo_timestamped", label: "دقيق (large-v3-turbo · ~1GB، يحتاج WebGPU)" },
+  { id: "onnx-community/whisper-base_timestamped", label: "سريع (base)" },
+  { id: "onnx-community/whisper-small_timestamped", label: "متوازن (small) — مُستحسن للعربي" },
+  { id: "onnx-community/whisper-large-v3-turbo_timestamped", label: "دقيق (large-v3-turbo) — ثقيل، يفضّل كرت شاشة" },
 ];
 export const DEFAULT_WHISPER = WHISPER_MODELS[1].id;
 

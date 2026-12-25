@@ -8,19 +8,41 @@ type Asr = (audio: Float32Array, opts: Record<string, unknown>) => Promise<{ tex
 const LANGS: Record<string, string> = { ar: "arabic", en: "english", fr: "french", tr: "turkish", ur: "urdu", fa: "persian" };
 let cached: { model: string; asr: Asr } | null = null;
 
-async function getAsr(model: string): Promise<Asr> {
-  if (cached?.model === model) return cached.asr;
-  const webgpu = !!(navigator as Navigator & { gpu?: unknown }).gpu;
-  const asr = (await pipeline("automatic-speech-recognition", model, {
-    device: webgpu ? "webgpu" : "wasm",
-    dtype: webgpu ? { encoder_model: "fp32", decoder_model_merged: "q4" } : { encoder_model: "q8", decoder_model_merged: "q8" },
+/** WebGPU فقط إذا فيه كرت شاشة فعلي متاح — بعض الأجهزة تعلن الدعم بدون محوّل */
+async function hasWebGpu(): Promise<boolean> {
+  const gpu = (navigator as Navigator & { gpu?: { requestAdapter(): Promise<unknown> } }).gpu;
+  if (!gpu) return false;
+  try {
+    return !!(await gpu.requestAdapter());
+  } catch {
+    return false;
+  }
+}
+
+async function load(model: string, device: "webgpu" | "wasm"): Promise<Asr> {
+  return (await pipeline("automatic-speech-recognition", model, {
+    device,
+    dtype: device === "webgpu" ? { encoder_model: "fp32", decoder_model_merged: "q4" } : { encoder_model: "q8", decoder_model_merged: "q8" },
     progress_callback: (p: { status: string; progress?: number; loaded?: number; total?: number }) => {
       if (p.status === "progress_total")
         postMessage({ type: "progress", stage: "download", progress: p.progress ?? 0, loaded: p.loaded ?? 0, total: p.total ?? 0 });
     },
   })) as unknown as Asr;
+}
+
+async function getAsr(model: string): Promise<Asr> {
+  if (cached?.model === model) return cached.asr;
+  let device: "webgpu" | "wasm" = (await hasWebGpu()) ? "webgpu" : "wasm";
+  let asr: Asr;
+  try {
+    asr = await load(model, device);
+  } catch (e) {
+    if (device !== "webgpu") throw e;
+    device = "wasm"; // رجوع تلقائي للمعالج إذا فشل كرت الشاشة
+    asr = await load(model, device);
+  }
   cached = { model, asr };
-  postMessage({ type: "progress", stage: "ready", device: webgpu ? "WebGPU" : "WASM" });
+  postMessage({ type: "progress", stage: "ready", device: device === "webgpu" ? "WebGPU" : "WASM" });
   return asr;
 }
 
